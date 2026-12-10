@@ -5,6 +5,10 @@
   "version": "0.0.1",
   "publisher": "sounak001",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LittleBoy9/code-graph.git"
+  },
   "engines": {
     "vscode": "^1.95.0"
   },
@@ -25,7 +29,7 @@
     "commands": [
       {
         "command": "codeflow.explainFeature",
-        "title": "Explain a Feature Flow…",
+        "title": "Explain a Feature Flow\u2026",
         "category": "CodeFlow",
         "icon": "$(type-hierarchy)"
       },
@@ -79,7 +83,7 @@
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p src/webview",
     "test": "node --test \"test/**/*.test.ts\"",
-    "package": "node esbuild.mjs --production && vsce package --no-dependencies",
+    "package": "node esbuild.mjs --production && npx --yes @vscode/vsce@3.2.1 package --no-dependencies",
     "vscode:prepublish": "node esbuild.mjs --production"
   },
   "devDependencies": {
