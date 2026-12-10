@@ -1,0 +1,384 @@
+// Webview UI: vanilla TS + SVG, no framework. All user/model text goes through textContent.
+import { edgeKey, layoutGraph, type Layout } from '../shared/graph';
+import type { FlowEdge, FlowGraph, FlowNode, HostToWebview, Loc, WebviewToHost } from '../shared/types';
+
+declare function acquireVsCodeApi(): { postMessage(message: WebviewToHost): void };
+const vscode = acquireVsCodeApi();
+
+const NODE_W = 240;
+const NODE_H = 60;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+// ---------------------------------------------------------------------------
+// DOM helpers
+
+function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: { class?: string; text?: string; title?: string } = {},
+  ...children: (Node | null | undefined)[]
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (props.class) el.className = props.class;
+  if (props.text !== undefined) el.textContent = props.text;
+  if (props.title) el.title = props.title;
+  for (const c of children) if (c) el.append(c);
+  return el;
+}
+
+function s<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  return el;
+}
+
+const clip = (text: string, max: number) => (text.length > max ? text.slice(0, max - 1) + '…' : text);
+
+/** Stable colour per file, so nodes from the same module share a stripe. */
+function fileHue(file: string): number {
+  let hash = 0;
+  for (let i = 0; i < file.length; i++) hash = (hash * 31 + file.charCodeAt(i)) | 0;
+  return Math.abs(hash) % 360;
+}
+
+const reveal = (loc: Loc) => vscode.postMessage({ type: 'reveal', loc });
+
+// ---------------------------------------------------------------------------
+// App state
+
+const app = document.getElementById('app')!;
+let graph: FlowGraph | undefined;
+let layout: Layout | undefined;
+let selected: string | undefined;
+let view = { x: 0, y: 0, k: 1 };
+
+let svg: SVGSVGElement;
+let viewport: SVGGElement;
+const nodeEls = new Map<string, SVGGElement>();
+const edgeEls = new Map<string, SVGGElement>();
+const listEls = new Map<string, HTMLElement>();
+
+window.addEventListener('message', (e: MessageEvent<HostToWebview>) => {
+  const m = e.data;
+  if (m.type === 'loading') renderStatus(m.message, 'loading');
+  else if (m.type === 'error') renderStatus(m.message, 'error');
+  else if (m.type === 'graph') renderGraph(m.graph);
+});
+
+renderStatus('Run "CodeFlow: Explain a Feature Flow…" or right-click a function → "Show Flow From Here".', 'empty');
+vscode.postMessage({ type: 'ready' });
+
+function renderStatus(message: string, kind: 'loading' | 'error' | 'empty') {
+  app.replaceChildren(
+    h('div', { class: `status ${kind}` }, kind === 'loading' ? h('div', { class: 'spinner' }) : null, h('p', { text: message })),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Graph view
+
+function renderGraph(g: FlowGraph) {
+  graph = g;
+  selected = undefined;
+  nodeEls.clear();
+  edgeEls.clear();
+  listEls.clear();
+
+  // Edges arrive in call order; for narrated flows, order siblings by step number instead.
+  const stepOf = new Map(g.nodes.map((n) => [n.id, n.step ?? Infinity]));
+  const layoutEdges = g.narrated ? [...g.edges].sort((a, b) => stepOf.get(a.to)! - stepOf.get(b.to)!) : g.edges;
+  layout = layoutGraph(
+    g.nodes.map((n) => n.id),
+    layoutEdges,
+    g.roots,
+    { nodeWidth: NODE_W, nodeHeight: NODE_H, hGap: 36, vGap: 56 },
+  );
+
+  // Header
+  const badges = h(
+    'div',
+    { class: 'badges' },
+    h('span', { class: 'badge', text: g.narrated ? 'Explained by AI' : 'Raw call graph' }),
+    h('span', { class: 'badge', text: `${g.nodes.length} functions` }),
+    g.truncated ? h('span', { class: 'badge warn', text: 'Truncated: raise codeflow.maxNodes / maxDepth to see more', title: 'Some calls were not followed' }) : null,
+  );
+  const tools = h('div', { class: 'tools' });
+  for (const [label, title, fn] of [
+    ['◀', 'Previous step (←)', () => stepBy(-1)],
+    ['▶', 'Next step (→)', () => stepBy(1)],
+    ['−', 'Zoom out', () => zoomBy(1 / 1.2)],
+    ['+', 'Zoom in', () => zoomBy(1.2)],
+    ['Fit', 'Fit to view (F)', () => fit()],
+  ] as const) {
+    const b = h('button', { text: label, title });
+    b.addEventListener('click', fn);
+    tools.append(b);
+  }
+  const header = h(
+    'header',
+    {},
+    h('div', { class: 'heading' }, h('h1', { text: g.title }), tools),
+    g.summary ? h('p', { class: 'summary', text: g.summary }) : null,
+    badges,
+  );
+
+  // Canvas
+  svg = s('svg', { class: 'canvas' });
+  const defs = s('defs');
+  const marker = s('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
+  marker.append(s('path', { d: 'M0,0 L10,5 L0,10 z', class: 'arrowhead' }));
+  defs.append(marker);
+  viewport = s('g');
+  const edgeLayer = s('g');
+  const nodeLayer = s('g');
+  viewport.append(edgeLayer, nodeLayer);
+  svg.append(defs, viewport);
+
+  const byId = new Map(g.nodes.map((n) => [n.id, n]));
+  for (const e of g.edges) {
+    const el = drawEdge(e, layout);
+    if (el) {
+      edgeLayer.append(el);
+      edgeEls.set(edgeKey(e), el);
+    }
+  }
+  for (const n of g.nodes) {
+    const el = drawNode(n, layout);
+    nodeLayer.append(el);
+    nodeEls.set(n.id, el);
+  }
+
+  const canvasWrap = h('div', { class: 'canvas-wrap' });
+  canvasWrap.append(svg);
+  enablePanZoom(svg);
+
+  app.replaceChildren(header, h('main', {}, canvasWrap, renderSidebar(g, byId)));
+  requestAnimationFrame(() => fit());
+}
+
+function drawNode(n: FlowNode, lay: Layout): SVGGElement {
+  const p = lay.positions.get(n.id)!;
+  const g = s('g', { class: `node${n.external ? ' external' : ''}`, transform: `translate(${p.x},${p.y})`, tabindex: 0 });
+  g.append(s('rect', { class: 'box', width: NODE_W, height: NODE_H, rx: 8 }));
+  g.append(s('rect', { class: 'stripe', width: 5, height: NODE_H, rx: 2, fill: `hsl(${fileHue(n.file)} 65% 55%)` }));
+
+  let textX = 16;
+  if (n.step !== undefined) {
+    g.append(s('circle', { class: 'step-dot', cx: 26, cy: 22, r: 11 }));
+    const num = s('text', { class: 'step-num', x: 26, y: 26, 'text-anchor': 'middle' });
+    num.textContent = String(n.step);
+    g.append(num);
+    textX = 44;
+  }
+  const title = s('text', { class: 'title', x: textX, y: 26 });
+  title.textContent = clip(n.title ?? n.name, n.step !== undefined ? 26 : 30);
+  const sub = s('text', { class: 'sub', x: 16, y: 46 });
+  sub.textContent = clip(n.title ? `${n.name} · ${n.file}:${n.loc.startLine + 1}` : `${n.file}:${n.loc.startLine + 1}`, 38);
+  const tip = s('title');
+  tip.textContent = [n.title ?? n.name, n.explanation, `${n.file}:${n.loc.startLine + 1}`].filter(Boolean).join('\n\n');
+  g.append(title, sub, tip);
+
+  g.addEventListener('click', (e) => {
+    e.stopPropagation();
+    select(n.id, { reveal: true });
+  });
+  g.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') select(n.id, { reveal: true });
+  });
+  return g;
+}
+
+function drawEdge(e: FlowEdge, lay: Layout): SVGGElement | undefined {
+  const a = lay.positions.get(e.from);
+  const b = lay.positions.get(e.to);
+  if (!a || !b) return undefined;
+
+  let d: string;
+  if (lay.backEdges.has(edgeKey(e)) || b.y <= a.y) {
+    // Recursion / cycle: loop out to the right.
+    const x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2;
+    const x2 = b.x + NODE_W, y2 = b.y + NODE_H / 2;
+    const bulge = Math.max(x1, x2) + 60;
+    d = `M${x1},${y1} C${bulge},${y1} ${bulge},${y2} ${x2},${y2}`;
+  } else {
+    const x1 = a.x + NODE_W / 2, y1 = a.y + NODE_H;
+    const x2 = b.x + NODE_W / 2, y2 = b.y;
+    const my = (y1 + y2) / 2;
+    d = `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`;
+  }
+
+  const g = s('g', { class: `edge${e.indirect ? ' indirect' : ''}` });
+  g.append(s('path', { class: 'hit', d }), s('path', { class: 'line', d, 'marker-end': 'url(#arrow)' }));
+  const tip = s('title');
+  tip.textContent = e.callSites.length
+    ? `Click to jump to the call (line ${e.callSites[0].startLine + 1})`
+    : 'Calls this indirectly, through helpers that were hidden';
+  g.append(tip);
+  if (e.callSites.length) {
+    g.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      reveal(e.callSites[0]);
+    });
+  }
+  return g;
+}
+
+function renderSidebar(g: FlowGraph, byId: Map<string, FlowNode>): HTMLElement {
+  const aside = h('aside');
+
+  // Steps (or plain function list when there is no narration)
+  const ordered = g.narrated
+    ? g.nodes.filter((n) => n.step !== undefined).sort((a, b) => a.step! - b.step!)
+    : g.nodes;
+  aside.append(h('h2', { text: g.narrated ? 'Steps' : 'Functions' }));
+  const list = h('ol', { class: 'steps' });
+  for (const n of ordered) {
+    const li = h(
+      'li',
+      { class: n.external ? 'external' : '' },
+      h('div', { class: 'step-head' }, n.step !== undefined ? h('span', { class: 'num', text: String(n.step) }) : null, h('strong', { text: n.title ?? n.name })),
+      n.explanation ? h('p', { text: n.explanation }) : null,
+      h('code', { text: `${n.title ? `${n.name} · ` : ''}${n.file}:${n.loc.startLine + 1}` }),
+    );
+    li.tabIndex = 0;
+    li.addEventListener('click', () => select(n.id, { reveal: true, center: true }));
+    li.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') select(n.id, { reveal: true, center: true });
+    });
+    listEls.set(n.id, li);
+    list.append(li);
+  }
+  aside.append(list);
+
+  // Files: the "which module" view. Hover to highlight that file's nodes.
+  const files = new Map<string, number>();
+  for (const n of byId.values()) files.set(n.file, (files.get(n.file) ?? 0) + 1);
+  aside.append(h('h2', { text: 'Files' }));
+  const fileList = h('ul', { class: 'files' });
+  for (const [file, count] of [...files].sort((a, b) => b[1] - a[1])) {
+    const swatch = h('span', { class: 'swatch' });
+    swatch.style.setProperty('background', `hsl(${fileHue(file)} 65% 55%)`);
+    const li = h('li', { title: file }, swatch, h('span', { class: 'file', text: file }), h('span', { class: 'count', text: String(count) }));
+    li.addEventListener('mouseenter', () => highlightFile(file));
+    li.addEventListener('mouseleave', () => highlightFile(undefined));
+    fileList.append(li);
+  }
+  aside.append(fileList);
+  return aside;
+}
+
+// ---------------------------------------------------------------------------
+// Selection and stepping
+
+function select(id: string, opts: { reveal?: boolean; center?: boolean } = {}) {
+  if (!graph) return;
+  selected = id;
+  for (const [nid, el] of nodeEls) el.classList.toggle('selected', nid === id);
+  for (const e of graph.edges) {
+    const el = edgeEls.get(edgeKey(e));
+    el?.classList.toggle('active', e.from === id || e.to === id);
+  }
+  for (const [nid, el] of listEls) {
+    el.classList.toggle('selected', nid === id);
+    if (nid === id) el.scrollIntoView({ block: 'nearest' });
+  }
+  if (opts.center) centerOn(id);
+  const node = graph.nodes.find((n) => n.id === id);
+  if (opts.reveal && node) reveal(node.loc);
+}
+
+function stepBy(delta: number) {
+  if (!graph) return;
+  const order = graph.narrated
+    ? graph.nodes.filter((n) => n.step !== undefined).sort((a, b) => a.step! - b.step!)
+    : graph.nodes;
+  if (!order.length) return;
+  const i = order.findIndex((n) => n.id === selected);
+  const next = i < 0 ? (delta > 0 ? 0 : order.length - 1) : Math.min(order.length - 1, Math.max(0, i + delta));
+  select(order[next].id, { reveal: true, center: true });
+}
+
+function highlightFile(file: string | undefined) {
+  if (!graph) return;
+  for (const n of graph.nodes) nodeEls.get(n.id)?.classList.toggle('dim', file !== undefined && n.file !== file);
+}
+
+window.addEventListener('keydown', (e) => {
+  if (!graph || (e.target as HTMLElement).tagName === 'INPUT') return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') stepBy(1);
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') stepBy(-1);
+  else if (e.key === 'f' || e.key === 'F') fit();
+  else return;
+  e.preventDefault();
+});
+
+// ---------------------------------------------------------------------------
+// Pan and zoom
+
+function applyView() {
+  viewport.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
+}
+
+function fit() {
+  if (!layout || !svg) return;
+  const { width, height } = svg.getBoundingClientRect();
+  const pad = 32;
+  const w = layout.width + 80; // room for recursion loops on the right
+  const k = Math.min(1.2, (width - pad * 2) / w, (height - pad * 2) / Math.max(1, layout.height));
+  view = { k, x: (width - layout.width * k) / 2, y: pad };
+  applyView();
+}
+
+function zoomBy(factor: number, cx?: number, cy?: number) {
+  const rect = svg.getBoundingClientRect();
+  const px = cx ?? rect.width / 2;
+  const py = cy ?? rect.height / 2;
+  const k = Math.min(3, Math.max(0.1, view.k * factor));
+  view = { k, x: px - ((px - view.x) * k) / view.k, y: py - ((py - view.y) * k) / view.k };
+  applyView();
+}
+
+function centerOn(id: string) {
+  const p = layout?.positions.get(id);
+  if (!p) return;
+  const { width, height } = svg.getBoundingClientRect();
+  view = { ...view, x: width / 2 - (p.x + NODE_W / 2) * view.k, y: height / 2 - (p.y + NODE_H / 2) * view.k };
+  applyView();
+}
+
+function enablePanZoom(el: SVGSVGElement) {
+  el.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      if (e.ctrlKey || e.metaKey) {
+        // Pinch on a trackpad, or Ctrl/Cmd + wheel.
+        zoomBy(Math.exp(-e.deltaY * 0.01), e.clientX - rect.left, e.clientY - rect.top);
+      } else {
+        view = { ...view, x: view.x - e.deltaX, y: view.y - e.deltaY };
+        applyView();
+      }
+    },
+    { passive: false },
+  );
+
+  let drag: { x: number; y: number; vx: number; vy: number; moved: boolean } | undefined;
+  el.addEventListener('pointerdown', (e) => {
+    if ((e.target as Element).closest('.node, .edge')) return;
+    drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
+    el.setPointerCapture(e.pointerId);
+    el.classList.add('panning');
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    drag.moved = true;
+    view = { ...view, x: drag.vx + e.clientX - drag.x, y: drag.vy + e.clientY - drag.y };
+    applyView();
+  });
+  const end = () => {
+    drag = undefined;
+    el.classList.remove('panning');
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+}

@@ -1,0 +1,176 @@
+import * as vscode from 'vscode';
+import { pruneRoots } from '../shared/graph';
+import type { FlowEdge, FlowGraph, FlowNode, Loc } from '../shared/types';
+
+export interface BuildOptions {
+  maxDepth: number;
+  maxNodes: number;
+}
+
+/** Parallel language-server requests per level. Keeps tsserver responsive. */
+const CONCURRENCY = 8;
+
+const KIND_NAMES: Partial<Record<vscode.SymbolKind, string>> = {
+  [vscode.SymbolKind.Function]: 'function',
+  [vscode.SymbolKind.Method]: 'method',
+  [vscode.SymbolKind.Constructor]: 'constructor',
+  [vscode.SymbolKind.Class]: 'class',
+  [vscode.SymbolKind.Variable]: 'variable',
+  [vscode.SymbolKind.Constant]: 'constant',
+  [vscode.SymbolKind.Property]: 'property',
+  [vscode.SymbolKind.File]: 'module',
+  [vscode.SymbolKind.Module]: 'module',
+};
+
+export function toLoc(uri: vscode.Uri, range: vscode.Range): Loc {
+  return {
+    uri: uri.toString(),
+    startLine: range.start.line,
+    startChar: range.start.character,
+    endLine: range.end.line,
+    endChar: range.end.character,
+  };
+}
+
+export function fromLoc(loc: Loc): { uri: vscode.Uri; range: vscode.Range } {
+  return {
+    uri: vscode.Uri.parse(loc.uri),
+    range: new vscode.Range(loc.startLine, loc.startChar, loc.endLine, loc.endChar),
+  };
+}
+
+const itemId = (item: vscode.CallHierarchyItem) =>
+  `${item.uri.toString()}#${item.selectionRange.start.line}:${item.selectionRange.start.character}`;
+
+/** Standard-library and runtime typings: calls into these are noise (map, push, console.log…). */
+function isNoise(uri: vscode.Uri): boolean {
+  const p = uri.path;
+  return (
+    /\/typescript\/lib\/lib\.[^/]*\.d\.ts$/.test(p) ||
+    p.includes('/node_modules/@types/node/') ||
+    p.includes('/node_modules/@types/react/') ||
+    p.includes('/node_modules/@types/react-dom/')
+  );
+}
+
+function isExternal(uri: vscode.Uri): boolean {
+  return (
+    uri.scheme !== 'file' ||
+    uri.path.includes('/node_modules/') ||
+    !vscode.workspace.getWorkspaceFolder(uri)
+  );
+}
+
+function toNode(item: vscode.CallHierarchyItem): FlowNode {
+  return {
+    id: itemId(item),
+    name: item.name,
+    detail: item.detail || undefined,
+    kind: KIND_NAMES[item.kind] ?? 'symbol',
+    file: vscode.workspace.asRelativePath(item.uri, false),
+    loc: toLoc(item.uri, item.selectionRange),
+    body: toLoc(item.uri, item.range),
+    external: isExternal(item.uri) || undefined,
+  };
+}
+
+export async function prepareAt(
+  uri: vscode.Uri,
+  position: vscode.Position,
+): Promise<vscode.CallHierarchyItem[]> {
+  const items = await vscode.commands.executeCommand<vscode.CallHierarchyItem[] | undefined>(
+    'vscode.prepareCallHierarchy',
+    uri,
+    position,
+  );
+  return items ?? [];
+}
+
+/**
+ * Breadth-first walk of outgoing calls from the roots, using the language server
+ * VS Code already runs (tsserver for TS/JS). Nothing is indexed ahead of time.
+ */
+export async function buildCallGraph(
+  roots: vscode.CallHierarchyItem[],
+  opts: BuildOptions,
+  token: vscode.CancellationToken,
+): Promise<FlowGraph> {
+  const nodes = new Map<string, FlowNode>();
+  const edges = new Map<string, FlowEdge>();
+  let truncated = false;
+
+  let frontier: vscode.CallHierarchyItem[] = [];
+  for (const r of roots) {
+    const n = toNode(r);
+    if (!nodes.has(n.id)) {
+      nodes.set(n.id, n);
+      frontier.push(r);
+    }
+  }
+
+  for (let depth = 0; depth < opts.maxDepth && frontier.length && !token.isCancellationRequested; depth++) {
+    const next: vscode.CallHierarchyItem[] = [];
+
+    for (let i = 0; i < frontier.length; i += CONCURRENCY) {
+      const batch = frontier.slice(i, i + CONCURRENCY);
+      const results = await Promise.all(
+        batch.map((item) =>
+          Promise.resolve(
+            vscode.commands.executeCommand<vscode.CallHierarchyOutgoingCall[] | undefined>(
+              'vscode.provideOutgoingCalls',
+              item,
+            ),
+          ).then(
+            (calls) => calls ?? [],
+            () => [] as vscode.CallHierarchyOutgoingCall[],
+          ),
+        ),
+      );
+      if (token.isCancellationRequested) break;
+
+      batch.forEach((item, b) => {
+        const fromId = itemId(item);
+        // Order children by where they are called, so the graph reads like the code.
+        const calls = results[b]
+          .filter((c) => !isNoise(c.to.uri))
+          .sort((a, z) => (a.fromRanges[0]?.start.line ?? 0) - (z.fromRanges[0]?.start.line ?? 0));
+
+        for (const call of calls) {
+          const toId = itemId(call.to);
+          if (toId === fromId) continue;
+          if (!nodes.has(toId)) {
+            if (nodes.size >= opts.maxNodes) {
+              truncated = true;
+              continue;
+            }
+            const n = toNode(call.to);
+            nodes.set(toId, n);
+            if (!n.external) next.push(call.to);
+          }
+          const key = `${fromId}->${toId}`;
+          if (!edges.has(key)) {
+            edges.set(key, {
+              from: fromId,
+              to: toId,
+              callSites: call.fromRanges.map((r) => toLoc(item.uri, r)),
+            });
+          }
+        }
+      });
+    }
+
+    frontier = next;
+  }
+  if (frontier.length) truncated = true; // depth limit reached with calls left to follow
+
+  const edgeList = [...edges.values()];
+  const rootIds = pruneRoots(roots.map(itemId), edgeList);
+  return {
+    title: rootIds.map((id) => nodes.get(id)!.name).join(', '),
+    nodes: [...nodes.values()],
+    edges: edgeList,
+    roots: rootIds,
+    truncated,
+    narrated: false,
+  };
+}

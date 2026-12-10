@@ -1,0 +1,187 @@
+/* Uses VS Code theme variables so the graph follows light, dark and high-contrast themes. */
+:root {
+  --bg: var(--vscode-editor-background);
+  --fg: var(--vscode-editor-foreground);
+  --muted: var(--vscode-descriptionForeground);
+  --border: var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+  --node-bg: var(--vscode-editorWidget-background, var(--bg));
+  --accent: var(--vscode-focusBorder);
+  --badge-bg: var(--vscode-badge-background);
+  --badge-fg: var(--vscode-badge-foreground);
+  --hover: var(--vscode-list-hoverBackground);
+  --active: var(--vscode-list-activeSelectionBackground);
+  --active-fg: var(--vscode-list-activeSelectionForeground);
+  --warn: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size, 13px);
+}
+
+#app { display: flex; flex-direction: column; }
+
+/* Status screens */
+.status {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+.status.error { color: var(--vscode-errorForeground); }
+.spinner {
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Header */
+header {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.heading { display: flex; align-items: center; gap: 12px; }
+h1 { flex: 1; margin: 0; font-size: 1.15em; font-weight: 600; }
+.summary { margin: 6px 0 0; color: var(--muted); line-height: 1.45; max-width: 900px; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.badge {
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 0.85em;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+}
+.badge.warn { background: transparent; color: var(--warn); border: 1px solid var(--warn); }
+.tools { display: flex; gap: 4px; }
+.tools button {
+  min-width: 28px;
+  padding: 3px 8px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 4px;
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  font: inherit;
+  cursor: pointer;
+}
+.tools button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+
+/* Layout */
+main { flex: 1; display: flex; min-height: 0; }
+.canvas-wrap { flex: 1; min-width: 0; position: relative; }
+svg.canvas { width: 100%; height: 100%; display: block; cursor: grab; user-select: none; }
+svg.canvas.panning { cursor: grabbing; }
+
+aside {
+  width: 320px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+  padding: 6px 0 16px;
+}
+aside h2 {
+  margin: 12px 14px 6px;
+  font-size: 0.8em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+/* Graph nodes */
+.node { cursor: pointer; transition: opacity 0.15s; }
+.node .box { fill: var(--node-bg); stroke: var(--border); stroke-width: 1; }
+.node:hover .box { stroke: var(--accent); }
+.node.selected .box { stroke: var(--accent); stroke-width: 2.5; }
+.node:focus { outline: none; }
+.node:focus-visible .box { stroke: var(--accent); stroke-width: 2; }
+.node.external .box { stroke-dasharray: 4 3; }
+.node.external { opacity: 0.7; }
+.node.dim { opacity: 0.2; }
+.node .title { fill: var(--fg); font-weight: 600; font-size: 13px; }
+.node .sub { fill: var(--muted); font-size: 11px; font-family: var(--vscode-editor-font-family, monospace); }
+.node .step-dot { fill: var(--badge-bg); }
+.node .step-num { fill: var(--badge-fg); font-size: 11px; font-weight: 700; }
+
+/* Graph edges */
+.edge { cursor: pointer; }
+.edge .line { fill: none; stroke: var(--muted); stroke-width: 1.4; opacity: 0.6; }
+.edge .hit { fill: none; stroke: transparent; stroke-width: 12; }
+.edge:hover .line, .edge.active .line { stroke: var(--accent); opacity: 1; stroke-width: 2; }
+.edge.indirect .line { stroke-dasharray: 5 4; }
+.arrowhead { fill: var(--muted); }
+
+/* Sidebar lists */
+.steps, .files { list-style: none; margin: 0; padding: 0; }
+.steps li {
+  padding: 8px 14px;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+}
+.steps li:hover { background: var(--hover); }
+.steps li.selected { background: var(--active); color: var(--active-fg); border-left-color: var(--accent); }
+.steps li:focus { outline: none; }
+.steps li:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.steps li.external { opacity: 0.75; }
+.step-head { display: flex; align-items: center; gap: 8px; }
+.step-head .num {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8em;
+  font-weight: 700;
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+}
+.steps p { margin: 4px 0; line-height: 1.4; }
+.steps code {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.85em;
+  color: var(--muted);
+  word-break: break-all;
+}
+.steps li.selected code { color: inherit; opacity: 0.85; }
+
+.files li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 14px;
+  font-size: 0.9em;
+}
+.files li:hover { background: var(--hover); }
+.files .swatch { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+.files .file {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl; /* keep the file name visible when the path is long */
+  text-align: left;
+}
+.files .count { color: var(--muted); }
+
+/* Narrow panels: stack the sidebar under the graph */
+@media (max-width: 700px) {
+  main { flex-direction: column; }
+  aside { width: auto; max-height: 40%; border-left: none; border-top: 1px solid var(--border); }
+}

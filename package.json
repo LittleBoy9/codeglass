@@ -1,0 +1,91 @@
+{
+  "name": "codeflow",
+  "displayName": "CodeFlow",
+  "description": "Understand how your code works: ask about a feature and get a clickable, step-by-step flow graph.",
+  "version": "0.0.1",
+  "publisher": "sounak001",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "call graph",
+    "flow",
+    "code map",
+    "visualization",
+    "understand code"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "commands": [
+      {
+        "command": "codeflow.explainFeature",
+        "title": "Explain a Feature Flow…",
+        "category": "CodeFlow",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "codeflow.flowFromHere",
+        "title": "Show Flow From Here",
+        "category": "CodeFlow"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "codeflow.flowFromHere",
+          "when": "editorLangId =~ /^(typescript|javascript)(react)?$/",
+          "group": "navigation@100"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "CodeFlow",
+      "properties": {
+        "codeflow.maxDepth": {
+          "type": "number",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 10,
+          "description": "How many call levels to follow from the entry point."
+        },
+        "codeflow.maxNodes": {
+          "type": "number",
+          "default": 60,
+          "minimum": 5,
+          "maximum": 300,
+          "description": "Stop expanding the graph after this many functions."
+        },
+        "codeflow.useLanguageModel": {
+          "type": "boolean",
+          "default": true,
+          "description": "Use a VS Code language model (e.g. Copilot) to pick entry points, trim the graph and explain each step. When off, CodeFlow shows the raw call graph."
+        },
+        "codeflow.modelFamily": {
+          "type": "string",
+          "default": "",
+          "description": "Preferred language model family (e.g. 'claude-sonnet-4', 'gpt-4o'). Leave empty to use the first available model."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p src/webview",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "package": "node esbuild.mjs --production && vsce package --no-dependencies",
+    "vscode:prepublish": "node esbuild.mjs --production"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.95.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.0"
+  }
+}
