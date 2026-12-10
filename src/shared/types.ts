@@ -23,8 +23,12 @@ export interface FlowNode {
   loc: Loc;
   /** The whole definition (signature + body). Used to give the model code to read. */
   body: Loc;
-  /** Defined outside the workspace (node_modules). Never expanded. */
+  /** Defined outside the workspace (node_modules), or outside the folder being shown. */
   external?: boolean;
+  /** Clicking goes one level deeper: "folder:<path>", "file:<path>" or "fn:<uri>#<line>:<char>". */
+  drill?: string;
+  /** Short subtitle, e.g. "12 files · 1.4k lines". */
+  meta?: string;
   // Filled in by the language model, when available:
   step?: number;
   title?: string;
@@ -38,6 +42,8 @@ export interface FlowEdge {
   callSites: Loc[];
   /** True when the edge stands in for a path through nodes the model dropped. */
   indirect?: boolean;
+  /** How many imports/calls this arrow stands for (codebase map). */
+  weight?: number;
 }
 
 export interface FlowGraph {
@@ -54,6 +60,14 @@ export interface FlowGraph {
   explainedBy?: string;
   /** Warnings to show the user, e.g. "AI explanation failed, showing offline view". */
   notes?: string[];
+  /** "overview" for codebase-map levels; flows otherwise. */
+  view?: 'overview' | 'flow';
+  /** Where this level sits in the codebase map, outermost first. */
+  crumbs?: { label: string; target: string }[];
+  /** Same id = same view updated (e.g. AI descriptions arrived): keep pan/zoom. */
+  viewId?: string;
+  /** Shown while a model is still working on this view. */
+  pending?: string;
 }
 
 export type HostToWebview =
@@ -63,4 +77,5 @@ export type HostToWebview =
 
 export type WebviewToHost =
   | { type: 'ready' }
-  | { type: 'reveal'; loc: Loc };
+  | { type: 'reveal'; loc: Loc }
+  | { type: 'drill'; target: string };

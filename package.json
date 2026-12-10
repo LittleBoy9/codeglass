@@ -2,7 +2,7 @@
   "name": "codeflow",
   "displayName": "CodeFlow",
   "description": "Understand how your code works: ask about a feature and get a clickable, step-by-step flow graph. Works with Claude, Copilot, Codex, OpenCode, Ollama or fully offline.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "sounak001",
   "license": "MIT",
   "repository": {
@@ -34,6 +34,12 @@
   "contributes": {
     "commands": [
       {
+        "command": "codeflow.overview",
+        "title": "Show Codebase Map",
+        "category": "CodeFlow",
+        "icon": "$(map)"
+      },
+      {
         "command": "codeflow.explainFeature",
         "title": "Explain a Feature Flow…",
         "category": "CodeFlow",
@@ -47,11 +53,45 @@
       {
         "command": "codeflow.chooseProvider",
         "title": "Choose AI Provider…",
-        "category": "CodeFlow"
+        "category": "CodeFlow",
+        "icon": "$(settings-gear)"
       },
       {
         "command": "codeflow.setApiKey",
         "title": "Set API Key…",
+        "category": "CodeFlow"
+      },
+      {
+        "command": "codeflow.clearHistory",
+        "title": "Clear Flow History",
+        "category": "CodeFlow",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "codeflow.removeFlow",
+        "title": "Remove",
+        "category": "CodeFlow",
+        "icon": "$(close)"
+      },
+      {
+        "command": "codeflow.openFlow",
+        "title": "Open Flow",
+        "category": "CodeFlow"
+      },
+      {
+        "command": "codeflow.reveal",
+        "title": "Go to Code",
+        "category": "CodeFlow"
+      },
+      {
+        "command": "codeflow.overviewHere",
+        "title": "Show in Codebase Map",
+        "category": "CodeFlow",
+        "icon": "$(map)"
+      },
+      {
+        "command": "codeflow.menu",
+        "title": "Open Menu",
         "category": "CodeFlow"
       }
     ],
@@ -65,9 +105,63 @@
       ],
       "editor/title": [
         {
-          "command": "codeflow.explainFeature",
+          "command": "codeflow.overviewHere",
           "when": "editorLangId =~ /^(typescript|javascript)(react)?$/",
           "group": "navigation@100"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "codeflow.overview",
+          "when": "view == codeflow.flows",
+          "group": "navigation@0"
+        },
+        {
+          "command": "codeflow.explainFeature",
+          "when": "view == codeflow.flows",
+          "group": "navigation@1"
+        },
+        {
+          "command": "codeflow.chooseProvider",
+          "when": "view == codeflow.flows",
+          "group": "navigation@2"
+        },
+        {
+          "command": "codeflow.clearHistory",
+          "when": "view == codeflow.flows",
+          "group": "navigation@3"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "codeflow.removeFlow",
+          "when": "view == codeflow.flows && viewItem == codeflow.flow",
+          "group": "inline"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "codeflow.removeFlow",
+          "when": "false"
+        },
+        {
+          "command": "codeflow.openFlow",
+          "when": "false"
+        },
+        {
+          "command": "codeflow.reveal",
+          "when": "false"
+        },
+        {
+          "command": "codeflow.menu",
+          "when": "false"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "codeflow.overviewHere",
+          "when": "explorerResourceIsFolder || resourceExtname =~ /^\\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/",
+          "group": "navigation@90"
         }
       ]
     },
@@ -154,7 +248,32 @@
           "description": "Stop expanding the graph after this many functions."
         }
       }
-    }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "codeflow",
+          "title": "CodeFlow",
+          "icon": "media/codeflow.svg"
+        }
+      ]
+    },
+    "views": {
+      "codeflow": [
+        {
+          "id": "codeflow.flows",
+          "name": "Flows",
+          "icon": "media/codeflow.svg",
+          "contextualTitle": "CodeFlow"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "codeflow.flows",
+        "contents": "See how your codebase fits together, then click into any part to go deeper: folders → files → functions → step-by-step flows.\n[Show Codebase Map](command:codeflow.overview)\nOr ask about one feature, like \"How does login work?\"\n[Explain a Feature Flow](command:codeflow.explainFeature)\nYou can also right-click a function in a TS/JS file and choose **Show Flow From Here**.\nCodeFlow can describe code with Claude Code, Copilot, Codex, Ollama, an API, or fully offline.\n[Choose AI Provider](command:codeflow.chooseProvider)"
+      }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs",

@@ -98,16 +98,37 @@ export async function flowFromPosition(uri: vscode.Uri, position: vscode.Positio
 
 /** Model narration when available; otherwise (or if it fails) the offline explanation. */
 async function explain(graph: FlowGraph, question: string, s: Session): Promise<FlowGraph> {
+  return (await explainGraph(graph, question, s, { offlineFallback: true }))!;
+}
+
+/**
+ * Explain an existing call graph. With `offlineFallback: false`, returns undefined
+ * when the model fails (the caller keeps what it already shows).
+ */
+export async function explainGraph(
+  graph: FlowGraph,
+  question: string,
+  s: Session,
+  opts: { offlineFallback: boolean },
+): Promise<FlowGraph | undefined> {
+  // Start from the bare graph: offline step numbers would block the model's own.
+  const bare: FlowGraph = {
+    ...graph,
+    nodes: graph.nodes.map(({ step: _s, title: _t, explanation: _e, ...n }) => n),
+    narrated: false,
+    explainedBy: undefined,
+  };
   let result: FlowGraph | undefined;
   if (s.llm) {
     s.report(`Explaining the flow with ${s.llm.label}…`);
-    const narrated = await narrate(s, graph, question);
+    const narrated = await narrate(s, bare, question);
     if (narrated.narrated) result = { ...narrated, explainedBy: s.llm.label };
-    else if (!s.token.isCancellationRequested) addNote(s, `${s.llm.label} could not explain this flow, so this is the offline view.`);
+    else if (!s.token.isCancellationRequested && opts.offlineFallback) addNote(s, `${s.llm.label} could not explain this flow, so this is the offline view.`);
   }
   if (!result) {
-    const { docs, signatureOnly } = await collectOfflineHints(graph);
-    result = offlineNarration(graph, docs, signatureOnly);
+    if (!opts.offlineFallback && s.llm) return undefined;
+    const { docs, signatureOnly } = await collectOfflineHints(bare);
+    result = offlineNarration(bare, docs, signatureOnly);
   }
   return { ...result, notes: s.notes.length ? [...s.notes] : undefined };
 }

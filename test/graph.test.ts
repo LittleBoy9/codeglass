@@ -55,3 +55,12 @@ test('layoutGraph handles disconnected nodes without overlap', () => {
   const pts = [...l.positions.values()].map((p) => `${p.x},${p.y}`);
   assert.equal(new Set(pts).size, 3);
 });
+
+test('layoutGraph wraps wide layers into rows', () => {
+  const ids = Array.from({ length: 10 }, (_, i) => `n${i}`);
+  const l = layoutGraph(ids, [], [], { ...opts, maxPerRow: 4 });
+  const ys = new Set([...l.positions.values()].map((p) => p.y));
+  assert.equal(ys.size, 3); // 4 + 4 + 2
+  const pts = [...l.positions.values()].map((p) => `${p.x},${p.y}`);
+  assert.equal(new Set(pts).size, 10);
+});

@@ -1,22 +1,32 @@
 # CodeFlow
 
-Understand code you didn't write. Ask "how does login work?" and CodeFlow draws the flow step by step: which files, which functions, in what order, with a plain-English explanation of each step. Click any box to jump to that exact line.
+Understand code you didn't write. Start from a map of the whole codebase and click into any part to go deeper, or ask "how does login work?" and get the flow step by step: which files, which functions, in what order, with a plain-English explanation of each step. Every box links to the exact code.
 
 Built for TypeScript and JavaScript projects. Works with the AI you already have (Claude Code, Copilot, Codex, OpenCode, Gemini, Ollama, any API) or fully offline.
 
 ## Using it
 
-- Click **CodeFlow** in the status bar, or run **CodeFlow: Explain a Feature Flow…** from the Command Palette, and type a question such as *How does authentication work?*
-- **Right-click a function → Show Flow From Here** to see everything that function calls.
+Click the **CodeFlow icon in the activity bar** (or **CodeFlow** in the status bar). From there:
+
+- **Show Codebase Map**: an overview of the whole codebase. Click any part to go one level deeper:
+  **codebase → folders → files → functions → step-by-step flow**. The breadcrumb at the top takes you back out. You can also right-click a folder or file in the Explorer → **Show in Codebase Map**.
+- **Explain a Feature Flow…**: type a question such as *How does authentication work?*
+- **Right-click a function → Show Flow From Here**: everything that function calls, in order.
+
+The sidebar keeps your recent flows; expand one to see its steps and click a step to jump to the code.
 
 The first time, CodeFlow asks which AI to use. Change it any time with **CodeFlow: Choose AI Provider…**.
+
+### The codebase map on big repos
+
+The map never analyses the whole codebase in detail. A one-time scan reads only `import` lines (about 1 second per 20,000 files) and is kept up to date as files change. Each level is built only when you open it (tens of milliseconds) and shows at most 40 parts and the 120 strongest connections; the rest are folded into "+N more". The structure appears instantly; if you've picked an AI, it fills in what each part does a few seconds later, without blocking you.
 
 In the graph:
 
 | Action | Result |
 | --- | --- |
-| Click a box | Opens that function in the editor |
-| Click an arrow | Opens the line where the call happens |
+| Click a box | In a flow: opens that function. In the map: goes one level deeper (Cmd/Ctrl+click opens the code) |
+| Click an arrow | Opens the line where the call (or import) happens; thicker arrows mean more of them |
 | ← / → | Step through the flow in order |
 | Drag, scroll | Pan |
 | Ctrl/Cmd + scroll, pinch | Zoom |
@@ -92,8 +102,12 @@ Press **F5** to launch an Extension Development Host with the `sample/` auth app
 
 ```
 src/
-  extension.ts          commands, status bar, progress, error handling
+  extension.ts          commands, status bar, sidebar, progress, error handling
   host/
+    indexer.ts          import scan + tsconfig alias / monorepo resolution (plain Node)
+    overview.ts         one level of the codebase map (plain Node)
+    explore.ts          map navigation: index upkeep, file/function levels, AI descriptions
+    history.ts          the "Flows" sidebar
     callGraph.ts        outgoing-call walk via the call hierarchy
     entryPoints.ts      workspace symbol search, synonyms, ranking
     flow.ts             the pipeline, prompts, offline fallback
@@ -116,5 +130,4 @@ media/webview.css       theme-aware styles
 - Follow callbacks passed as arguments (route handlers, event listeners) using references, not just calls
 - Walk up from a helper to the real entry point with incoming calls
 - Block-level view inside a function (branches, early returns, try/catch)
-- Module/folder overview map
 - Cache explanations per commit

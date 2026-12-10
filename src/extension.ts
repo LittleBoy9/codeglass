@@ -1,17 +1,29 @@
 import * as vscode from 'vscode';
-import type { FlowGraph } from './shared/types';
+import type { FlowGraph, Loc } from './shared/types';
 import { explainFeature, flowFromPosition, UserError, type Session } from './host/flow';
 import { FlowPanel } from './host/flowPanel';
+import { CodebaseIndex, Navigator } from './host/explore';
+import { FlowHistory, revealLoc } from './host/history';
 import { chooseProvider, providerLabel, resolveLlm, setApiKey } from './host/llm';
 
 export function activate(context: vscode.ExtensionContext): void {
+  // Activity bar → "Flows": recent flows per workspace, each expandable into its steps.
+  const history = new FlowHistory(context.workspaceState);
+  const tree = vscode.window.createTreeView('codeflow.flows', { treeDataProvider: history, showCollapseAll: true });
+
+  // Codebase map: workspace → folders → files → functions → flows, built level by level.
+  const index = new CodebaseIndex();
+  const navigator = new Navigator(index);
+  const showMap = (target: string) => openMap(context, navigator, target);
+  FlowPanel.onDrill = showMap;
+
   // Status bar entry, so CodeFlow is easy to find: click to explain a feature.
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
-  status.command = 'codeflow.explainFeature';
+  status.command = 'codeflow.menu';
   status.text = '$(type-hierarchy) CodeFlow';
   const updateTooltip = () => {
     status.tooltip = new vscode.MarkdownString(
-      `**CodeFlow**: explain a feature as a step-by-step flow\n\nAI: ${providerLabel()}\n\n[Change AI provider](command:codeflow.chooseProvider)`,
+      `**CodeFlow**: map the codebase or explain a feature\n\nAI: ${providerLabel()}\n\n[Change AI provider](command:codeflow.chooseProvider)`,
     );
     status.tooltip.isTrusted = { enabledCommands: ['codeflow.chooseProvider'] };
   };
@@ -20,6 +32,28 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     status,
+    tree,
+    index,
+
+    vscode.commands.registerCommand('codeflow.overview', () => showMap('root')),
+    vscode.commands.registerCommand('codeflow.overviewHere', async (uri?: vscode.Uri) => {
+      const target = uri ?? vscode.window.activeTextEditor?.document.uri;
+      if (!target || target.scheme !== 'file') return showMap('root');
+      const stat = await vscode.workspace.fs.stat(target);
+      return showMap(`${stat.type & vscode.FileType.Directory ? 'folder' : 'file'}:${target.fsPath}`);
+    }),
+    vscode.commands.registerCommand('codeflow.menu', async () => {
+      const pick = await vscode.window.showQuickPick(
+        [
+          { label: '$(map) Codebase map', detail: 'Overview of the whole codebase; click into any part to go deeper', command: 'codeflow.overview' },
+          { label: '$(question) Explain a feature…', detail: 'e.g. "How does login work?"', command: 'codeflow.explainFeature' },
+          { label: '$(type-hierarchy) Flow from the function at the cursor', detail: 'Everything the current function calls, step by step', command: 'codeflow.flowFromHere' },
+          { label: '$(settings-gear) Choose AI provider…', detail: `Now: ${providerLabel()}`, command: 'codeflow.chooseProvider' },
+        ],
+        { title: 'CodeFlow' },
+      );
+      if (pick) await vscode.commands.executeCommand(pick.command);
+    }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('codeflow')) updateTooltip();
     }),
@@ -32,7 +66,7 @@ export function activate(context: vscode.ExtensionContext): void {
         ignoreFocusOut: true,
       });
       if (!question?.trim()) return;
-      await run(context, (s) => explainFeature(question.trim(), s));
+      await run(context, history, question.trim(), (s) => explainFeature(question.trim(), s));
     }),
 
     vscode.commands.registerCommand('codeflow.flowFromHere', async () => {
@@ -42,7 +76,8 @@ export function activate(context: vscode.ExtensionContext): void {
         return;
       }
       const { document, selection } = editor;
-      await run(context, (s) => flowFromPosition(document.uri, selection.active, s));
+      const word = document.getText(document.getWordRangeAtPosition(selection.active)) || 'selection';
+      await run(context, history, `Flow from ${word}`, (s) => flowFromPosition(document.uri, selection.active, s));
     }),
 
     vscode.commands.registerCommand('codeflow.chooseProvider', async () => {
@@ -52,10 +87,26 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
 
     vscode.commands.registerCommand('codeflow.setApiKey', () => setApiKey(context)),
+
+    vscode.commands.registerCommand('codeflow.openFlow', (id: string) => {
+      const entry = history.get(id);
+      if (!entry) return;
+      FlowPanel.show(context.extensionUri).post({ type: 'graph', graph: entry.graph });
+    }),
+    vscode.commands.registerCommand('codeflow.reveal', (loc: Loc) => revealLoc(loc)),
+    vscode.commands.registerCommand('codeflow.removeFlow', (item?: { entry?: { id: string } }) => {
+      if (item?.entry) return history.remove(item.entry.id);
+    }),
+    vscode.commands.registerCommand('codeflow.clearHistory', () => history.clear()),
   );
 }
 
-async function run(context: vscode.ExtensionContext, build: (s: Session) => Promise<FlowGraph>): Promise<void> {
+async function run(
+  context: vscode.ExtensionContext,
+  history: FlowHistory,
+  question: string,
+  build: (s: Session) => Promise<FlowGraph>,
+): Promise<void> {
   // Resolve the model before showing progress: the first run asks the user to pick one.
   const resolved = await resolveLlm(context);
   if (resolved.cancelled) return;
@@ -77,6 +128,7 @@ async function run(context: vscode.ExtensionContext, build: (s: Session) => Prom
         const graph = await build(session);
         if (token.isCancellationRequested) return;
         panel.post({ type: 'graph', graph });
+        await history.add(question, graph);
       } catch (err) {
         if (token.isCancellationRequested) return;
         const message = err instanceof UserError ? err.message : `Something went wrong: ${String(err)}`;
@@ -85,6 +137,40 @@ async function run(context: vscode.ExtensionContext, build: (s: Session) => Prom
       }
     },
   );
+}
+
+/** Open one level of the codebase map: structure right away, AI descriptions when they arrive. */
+let mapNavigation: vscode.CancellationTokenSource | undefined;
+async function openMap(context: vscode.ExtensionContext, navigator: Navigator, target: string): Promise<void> {
+  const resolved = await resolveLlm(context);
+  if (resolved.cancelled) return;
+  mapNavigation?.cancel();
+  const cts = (mapNavigation = new vscode.CancellationTokenSource());
+  const panel = FlowPanel.show(context.extensionUri);
+
+  // Most levels build in well under a second; only show a spinner if this one doesn't.
+  let lastMessage = 'Building the codebase map…';
+  const slow = setTimeout(() => panel.post({ type: 'loading', message: lastMessage }), 250);
+  const session: Session = {
+    token: cts.token,
+    notes: [],
+    report: (message) => {
+      lastMessage = message;
+    },
+  };
+  try {
+    let graph = await navigator.view(target, session);
+    clearTimeout(slow);
+    if (cts.token.isCancellationRequested) return;
+    if (resolved.note) graph = { ...graph, notes: [...(graph.notes ?? []), resolved.note] };
+    graph = navigator.enrichInBackground(graph, resolved.llm, (updated) => panel.post({ type: 'graph', graph: updated }));
+    panel.post({ type: 'graph', graph });
+  } catch (err) {
+    clearTimeout(slow);
+    if (cts.token.isCancellationRequested) return;
+    console.error('[CodeFlow]', err);
+    panel.post({ type: 'error', message: err instanceof Error ? err.message : String(err) });
+  }
 }
 
 export function deactivate(): void {}

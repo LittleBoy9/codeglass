@@ -101,6 +101,8 @@ export interface LayoutOptions {
   nodeHeight: number;
   hGap: number;
   vGap: number;
+  /** Wrap layers wider than this into several rows (overview levels with many parts). */
+  maxPerRow?: number;
 }
 
 export const edgeKey = (e: { from: string; to: string }) => `${e.from}->${e.to}`;
@@ -217,19 +219,25 @@ export function layoutGraph(
     ls.forEach((id, i) => pos.set(id, i));
   }
 
-  // 4. Coordinates: centre each layer horizontally.
+  // 4. Coordinates: wrap very wide layers into rows, then centre each row horizontally.
   const { nodeWidth, nodeHeight, hGap, vGap } = opts;
-  const widest = Math.max(1, ...layers.map((ls) => ls.length));
+  const maxPerRow = Math.max(1, opts.maxPerRow ?? Infinity);
+  const rows: string[][] = [];
+  for (const ls of layers) {
+    if (!ls) continue;
+    for (let i = 0; i < ls.length; i += maxPerRow) rows.push(ls.slice(i, i + maxPerRow));
+  }
+  const widest = Math.max(1, ...rows.map((r) => r.length));
   const width = widest * nodeWidth + (widest - 1) * hGap;
   const positions = new Map<string, Point>();
-  layers.forEach((ls, l) => {
-    const rowWidth = ls.length * nodeWidth + (ls.length - 1) * hGap;
+  rows.forEach((row, r) => {
+    const rowWidth = row.length * nodeWidth + (row.length - 1) * hGap;
     const offset = (width - rowWidth) / 2;
-    ls.forEach((id, i) => {
-      positions.set(id, { x: offset + i * (nodeWidth + hGap), y: l * (nodeHeight + vGap) });
+    row.forEach((id, i) => {
+      positions.set(id, { x: offset + i * (nodeWidth + hGap), y: r * (nodeHeight + vGap) });
     });
   });
-  const height = layers.length * nodeHeight + Math.max(0, layers.length - 1) * vGap;
+  const height = rows.length * nodeHeight + Math.max(0, rows.length - 1) * vGap;
 
   return { positions, backEdges, width, height };
 }

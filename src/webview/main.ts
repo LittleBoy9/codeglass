@@ -41,6 +41,8 @@ function fileHue(file: string): number {
 }
 
 const hasSteps = (g: FlowGraph) => g.nodes.some((n) => n.step !== undefined);
+const isMap = (g: FlowGraph) => g.view === 'overview';
+const drill = (target: string) => vscode.postMessage({ type: 'drill', target });
 
 const reveal = (loc: Loc) => vscode.postMessage({ type: 'reveal', loc });
 
@@ -66,7 +68,7 @@ window.addEventListener('message', (e: MessageEvent<HostToWebview>) => {
   else if (m.type === 'graph') renderGraph(m.graph);
 });
 
-renderStatus('Run "CodeFlow: Explain a Feature Flow…" or right-click a function → "Show Flow From Here".', 'empty');
+renderStatus('Open the codebase map, explain a feature, or right-click a function → "Show Flow From Here". (CodeFlow icon in the activity bar.)', 'empty');
 vscode.postMessage({ type: 'ready' });
 
 function renderStatus(message: string, kind: 'loading' | 'error' | 'empty') {
@@ -79,6 +81,8 @@ function renderStatus(message: string, kind: 'loading' | 'error' | 'empty') {
 // Graph view
 
 function renderGraph(g: FlowGraph) {
+  // Same view updated (AI descriptions arrived): keep where the user panned/zoomed to.
+  const keepView = !!graph && !!g.viewId && graph.viewId === g.viewId && graph.nodes.length === g.nodes.length;
   graph = g;
   selected = undefined;
   nodeEls.clear();
@@ -92,26 +96,38 @@ function renderGraph(g: FlowGraph) {
     g.nodes.map((n) => n.id),
     layoutEdges,
     g.roots,
-    { nodeWidth: NODE_W, nodeHeight: NODE_H, hGap: 36, vGap: 56 },
+    { nodeWidth: NODE_W, nodeHeight: NODE_H, hGap: 36, vGap: 56, maxPerRow: isMap(g) ? 6 : 12 },
   );
 
   // Header
   const badges = h(
     'div',
     { class: 'badges' },
-    h('span', {
-      class: 'badge',
-      text: g.explainedBy === 'Offline' ? 'Offline: no AI' : g.explainedBy ? `Explained by ${g.explainedBy}` : 'Raw call graph',
-      title: g.explainedBy === 'Offline' ? "Steps follow the code's call order; descriptions come from its comments. Run \"CodeFlow: Choose AI Provider…\" to add AI explanations." : '',
-    }),
-    h('span', { class: 'badge', text: `${g.nodes.length} functions` }),
+    g.pending
+      ? h('span', { class: 'badge pending', text: g.pending })
+      : h('span', {
+          class: 'badge',
+          text:
+            g.explainedBy === 'Offline' || (isMap(g) && !g.explainedBy)
+              ? 'Offline: no AI'
+              : g.explainedBy
+                ? `${isMap(g) ? 'Described' : 'Explained'} by ${g.explainedBy}`
+                : 'Raw call graph',
+          title: !g.explainedBy || g.explainedBy === 'Offline' ? 'Descriptions come from READMEs and code comments. Run "CodeFlow: Choose AI Provider…" to add AI descriptions.' : '',
+        }),
+    h('span', { class: 'badge', text: isMap(g) ? `${g.nodes.filter((n) => !n.external).length} ${g.crumbs?.at(-1)?.target.startsWith('file:') ? 'functions' : 'parts'}` : `${g.nodes.length} functions` }),
     g.truncated ? h('span', { class: 'badge warn', text: 'Truncated: raise codeflow.maxNodes / maxDepth to see more', title: 'Some calls were not followed' }) : null,
   );
   for (const note of g.notes ?? []) badges.append(h('span', { class: 'badge warn', text: note }));
   const tools = h('div', { class: 'tools' });
+  const stepTools = hasSteps(g)
+    ? ([
+        ['◀', 'Previous step (←)', () => stepBy(-1)],
+        ['▶', 'Next step (→)', () => stepBy(1)],
+      ] as const)
+    : [];
   for (const [label, title, fn] of [
-    ['◀', 'Previous step (←)', () => stepBy(-1)],
-    ['▶', 'Next step (→)', () => stepBy(1)],
+    ...stepTools,
     ['−', 'Zoom out', () => zoomBy(1 / 1.2)],
     ['+', 'Zoom in', () => zoomBy(1.2)],
     ['Fit', 'Fit to view (F)', () => fit()],
@@ -120,9 +136,22 @@ function renderGraph(g: FlowGraph) {
     b.addEventListener('click', fn);
     tools.append(b);
   }
+  // Breadcrumbs: Codebase › server › src › auth › auth.service.ts › login
+  let crumbs: HTMLElement | null = null;
+  if (g.crumbs?.length) {
+    crumbs = h('nav', { class: 'crumbs' });
+    g.crumbs.forEach((c, i) => {
+      const last = i === g.crumbs!.length - 1;
+      if (i) crumbs!.append(h('span', { class: 'sep', text: '›' }));
+      const el = h(last ? 'span' : 'button', { class: last ? 'crumb current' : 'crumb', text: c.label, title: last ? '' : `Go to ${c.label}` });
+      if (!last) el.addEventListener('click', () => drill(c.target));
+      crumbs!.append(el);
+    });
+  }
   const header = h(
     'header',
     {},
+    crumbs,
     h('div', { class: 'heading' }, h('h1', { text: g.title }), tools),
     g.summary ? h('p', { class: 'summary', text: g.summary }) : null,
     badges,
@@ -131,7 +160,8 @@ function renderGraph(g: FlowGraph) {
   // Canvas
   svg = s('svg', { class: 'canvas' });
   const defs = s('defs');
-  const marker = s('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
+  // Fixed-size arrowheads, so thick (heavily used) arrows don't get giant heads.
+  const marker = s('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 10, markerHeight: 10, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' });
   marker.append(s('path', { d: 'M0,0 L10,5 L0,10 z', class: 'arrowhead' }));
   defs.append(marker);
   viewport = s('g');
@@ -159,12 +189,13 @@ function renderGraph(g: FlowGraph) {
   enablePanZoom(svg);
 
   app.replaceChildren(header, h('main', {}, canvasWrap, renderSidebar(g, byId)));
-  requestAnimationFrame(() => fit());
+  if (keepView) applyView();
+  else requestAnimationFrame(() => fit());
 }
 
 function drawNode(n: FlowNode, lay: Layout): SVGGElement {
   const p = lay.positions.get(n.id)!;
-  const g = s('g', { class: `node${n.external ? ' external' : ''}`, transform: `translate(${p.x},${p.y})`, tabindex: 0 });
+  const g = s('g', { class: `node${n.external ? ' external' : ''}${n.drill ? ' drillable' : ''} kind-${n.kind}`, transform: `translate(${p.x},${p.y})`, tabindex: 0 });
   g.append(s('rect', { class: 'box', width: NODE_W, height: NODE_H, rx: 8 }));
   g.append(s('rect', { class: 'stripe', width: 5, height: NODE_H, rx: 2, fill: `hsl(${fileHue(n.file)} 65% 55%)` }));
 
@@ -177,19 +208,35 @@ function drawNode(n: FlowNode, lay: Layout): SVGGElement {
     textX = 44;
   }
   const title = s('text', { class: 'title', x: textX, y: 26 });
-  title.textContent = clip(n.title ?? n.name, n.step !== undefined ? 26 : 30);
   const sub = s('text', { class: 'sub', x: 16, y: 46 });
-  sub.textContent = clip(n.title ? `${n.name} · ${n.file}:${n.loc.startLine + 1}` : `${n.file}:${n.loc.startLine + 1}`, 38);
   const tip = s('title');
-  tip.textContent = [n.title ?? n.name, n.explanation, `${n.file}:${n.loc.startLine + 1}`].filter(Boolean).join('\n\n');
+  if (n.meta !== undefined) {
+    // Codebase map: name on top, AI role (or size) below.
+    const icon = n.kind === 'folder' ? '▸ ' : n.kind === 'group' ? '⋯ ' : '';
+    title.textContent = clip(icon + n.name, 28);
+    sub.textContent = clip(n.title ?? n.meta ?? '', 40);
+    tip.textContent = [n.file, n.title, n.explanation, n.meta, n.drill ? 'Click to go inside · Cmd/Ctrl+click to open' : ''].filter(Boolean).join('\n\n');
+  } else {
+    title.textContent = clip(n.title ?? n.name, n.step !== undefined ? 26 : 30);
+    sub.textContent = clip(n.title ? `${n.name} · ${n.file}:${n.loc.startLine + 1}` : `${n.file}:${n.loc.startLine + 1}`, 38);
+    tip.textContent = [n.title ?? n.name, n.explanation, `${n.file}:${n.loc.startLine + 1}`, n.drill ? 'Click to go inside · Cmd/Ctrl+click to open the code' : ''].filter(Boolean).join('\n\n');
+  }
   g.append(title, sub, tip);
+  if (n.drill) {
+    const chevron = s('text', { class: 'chevron', x: NODE_W - 16, y: 36, 'text-anchor': 'middle' });
+    chevron.textContent = '›';
+    g.append(chevron);
+  }
 
-  g.addEventListener('click', (e) => {
+  const activate = (e: MouseEvent | KeyboardEvent) => {
     e.stopPropagation();
-    select(n.id, { reveal: true });
-  });
+    // Click goes one level deeper when there is one; Cmd/Ctrl+click always opens the code.
+    if (n.drill && !(e.metaKey || e.ctrlKey)) drill(n.drill);
+    else select(n.id, { reveal: true });
+  };
+  g.addEventListener('click', activate);
   g.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') select(n.id, { reveal: true });
+    if (e.key === 'Enter') activate(e);
   });
   return g;
 }
@@ -214,10 +261,14 @@ function drawEdge(e: FlowEdge, lay: Layout): SVGGElement | undefined {
   }
 
   const g = s('g', { class: `edge${e.indirect ? ' indirect' : ''}` });
-  g.append(s('path', { class: 'hit', d }), s('path', { class: 'line', d, 'marker-end': 'url(#arrow)' }));
+  const line = s('path', { class: 'line', d, 'marker-end': 'url(#arrow)' });
+  // Thicker arrow = more imports/calls behind it.
+  if (e.weight && e.weight > 1) line.style.setProperty('stroke-width', String(Math.min(6, 1.4 + Math.log2(e.weight))));
+  g.append(s('path', { class: 'hit', d }), line);
   const tip = s('title');
+  const what = graph && isMap(graph) ? (graph.crumbs?.at(-1)?.target.startsWith('file:') ? 'call' : 'import') : 'call';
   tip.textContent = e.callSites.length
-    ? `Click to jump to the call (line ${e.callSites[0].startLine + 1})`
+    ? `${e.weight && e.weight > 1 ? `${e.weight} ${what}s. ` : ''}Click to open the first ${what} (line ${e.callSites[0].startLine + 1})`
     : 'Calls this indirectly, through helpers that were hidden';
   g.append(tip);
   if (e.callSites.length) {
@@ -230,6 +281,7 @@ function drawEdge(e: FlowEdge, lay: Layout): SVGGElement | undefined {
 }
 
 function renderSidebar(g: FlowGraph, byId: Map<string, FlowNode>): HTMLElement {
+  if (isMap(g)) return renderMapSidebar(g);
   const aside = h('aside');
 
   // Steps (or plain function list when there is no narration)
@@ -270,6 +322,39 @@ function renderSidebar(g: FlowGraph, byId: Map<string, FlowNode>): HTMLElement {
     fileList.append(li);
   }
   aside.append(fileList);
+  return aside;
+}
+
+/** Codebase map: the parts at this level, biggest first. Click to go inside; "Open" shows the code. */
+function renderMapSidebar(g: FlowGraph): HTMLElement {
+  const aside = h('aside');
+  aside.append(h('h2', { text: 'Parts' }));
+  const list = h('ol', { class: 'steps' });
+  for (const n of [...g.nodes].sort((a, b) => Number(!!a.external) - Number(!!b.external))) {
+    const open = h('button', { class: 'link', text: n.kind === 'folder' ? 'Reveal' : 'Open', title: n.kind === 'folder' ? 'Reveal in Explorer' : 'Open in editor' });
+    open.addEventListener('click', (e) => {
+      e.stopPropagation();
+      reveal(n.loc);
+    });
+    const li = h(
+      'li',
+      { class: n.external ? 'external' : '' },
+      h('div', { class: 'step-head' }, h('strong', { text: n.name }), n.kind !== 'group' ? open : null),
+      n.title ? h('p', { class: 'role', text: n.title }) : null,
+      n.explanation ? h('p', { text: n.explanation }) : null,
+      h('code', { text: [n.meta, n.external ? n.file : ''].filter(Boolean).join(' · ') }),
+    );
+    li.tabIndex = 0;
+    const go = () => (n.drill ? drill(n.drill) : select(n.id, { center: true }));
+    li.addEventListener('click', go);
+    li.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') go();
+    });
+    li.addEventListener('mouseenter', () => select(n.id));
+    listEls.set(n.id, li);
+    list.append(li);
+  }
+  aside.append(list);
   return aside;
 }
 

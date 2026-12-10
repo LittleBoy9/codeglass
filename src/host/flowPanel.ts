@@ -9,6 +9,8 @@ import { fromLoc } from './callGraph';
  */
 export class FlowPanel {
   private static current: FlowPanel | undefined;
+  /** Set by the extension: open a deeper level of the codebase map. */
+  static onDrill: ((target: string) => void) | undefined;
 
   private last: HostToWebview | undefined;
   private codeColumn: vscode.ViewColumn = vscode.ViewColumn.One;
@@ -54,8 +56,19 @@ export class FlowPanel {
   private async onMessage(m: WebviewToHost): Promise<void> {
     if (m.type === 'ready') {
       if (this.last) void this.panel.webview.postMessage(this.last);
+    } else if (m.type === 'drill') {
+      FlowPanel.onDrill?.(m.target);
     } else if (m.type === 'reveal') {
       const { uri, range } = fromLoc(m.loc);
+      // Folders (codebase map) open in the Explorer, not the editor.
+      const stat = await vscode.workspace.fs.stat(uri).then(
+        (st) => st,
+        () => undefined,
+      );
+      if (stat && stat.type & vscode.FileType.Directory) {
+        await vscode.commands.executeCommand('revealInExplorer', uri);
+        return;
+      }
       try {
         await vscode.window.showTextDocument(uri, {
           viewColumn: this.codeColumn,
