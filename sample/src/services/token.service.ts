@@ -7,6 +7,7 @@ function sign(payload: object): string {
   return `${body}.${btoa(SECRET + body)}`;
 }
 
+// Creates a signed session token that expires in one hour.
 export function issueToken(userId: string): string {
   const token = sign({ sub: userId, exp: Date.now() + 60 * 60 * 1000 });
   log('token issued', { userId });

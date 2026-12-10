@@ -5,6 +5,7 @@ export function hashPassword(password: string, salt: string): string {
   return h.toString(16);
 }
 
+/** Hashes the given password with the user's salt and compares it to the stored hash. */
 export function verifyPassword(password: string, salt: string, expectedHash: string): boolean {
   return hashPassword(password, salt) === expectedHash;
 }

@@ -21,11 +21,51 @@ const JS_TS = '**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}';
 /** Some VS Code versions report function symbols as `login()`; strip that. */
 export const symbolName = (s: vscode.SymbolInformation) => s.name.replace(/\(\)$/, '');
 
-/** Split a free-text question into identifier-ish search terms. Used when no model is available. */
+const STOP_WORDS = new Set(['how', 'does', 'the', 'what', 'is', 'a', 'an', 'flow', 'work', 'works', 'working', 'of', 'in', 'and', 'for', 'to', 'show', 'me', 'my', 'system', 'when', 'where', 'happens', 'explain', 'code', 'feature', 'with', 'from', 'this', 'that', 'process', 'handled', 'handle']);
+
+/** Common feature words and the identifiers they usually show up as. Used without a model. */
+const SYNONYMS: [RegExp, string[]][] = [
+  [/^(auth\w*|login|log-?in|signin|sign-?in|logout|session|jwt|token)$/, ['auth', 'login', 'signin', 'logout', 'session', 'token', 'jwt', 'password', 'authenticate', 'guard', 'strategy']],
+  [/^(register\w*|signup|sign-?up|onboard\w*)$/, ['register', 'signup', 'createuser', 'onboard', 'invite']],
+  [/^(pay\w*|checkout|billing|invoice\w*|subscri\w*|stripe)$/, ['pay', 'payment', 'checkout', 'charge', 'invoice', 'billing', 'subscription', 'stripe']],
+  [/^(upload\w*|file\w*|storage|attach\w*)$/, ['upload', 'file', 'storage', 'attachment', 'bucket', 's3', 'multipart']],
+  [/^(email\w*|mail\w*|notif\w*)$/, ['email', 'mail', 'notify', 'notification', 'send']],
+  [/^(permission\w*|role\w*|rbac|access|authori\w*)$/, ['permission', 'role', 'rbac', 'policy', 'guard', 'authorize', 'access']],
+  [/^(password|reset|forgot)$/, ['password', 'reset', 'forgot', 'otp', 'verify']],
+  [/^(search\w*|filter\w*|query)$/, ['search', 'filter', 'query', 'find']],
+  [/^(order\w*|cart|purchase\w*)$/, ['order', 'cart', 'checkout', 'purchase']],
+];
+
+/** Split a free-text question into identifier-ish search terms, expanded with common synonyms. */
 export function keywordsFromQuery(query: string): string[] {
-  const stop = new Set(['how', 'does', 'the', 'what', 'is', 'a', 'an', 'flow', 'work', 'works', 'of', 'in', 'and', 'for', 'to', 'show', 'me', 'my', 'system']);
-  return [...new Set(query.toLowerCase().split(/[^a-z0-9_]+/).filter((w) => w.length > 2 && !stop.has(w)))];
+  const words = query.toLowerCase().split(/[^a-z0-9_-]+/).filter((w) => w.length > 2 && !STOP_WORDS.has(w));
+  const out = new Set<string>();
+  for (const w of words) {
+    out.add(w.replace(/-/g, ''));
+    // "authentication" also finds "authenticate", "validation" finds "validate".
+    if (w.length > 7) out.add(w.slice(0, 6));
+    for (const [re, syns] of SYNONYMS) if (re.test(w)) syns.forEach((x) => out.add(x));
+  }
+  return [...out];
 }
+
+const TRUE_CALLABLE = new Set([vscode.SymbolKind.Function, vscode.SymbolKind.Method, vscode.SymbolKind.Constructor]);
+
+/** Does this variable/property declaration hold a function? */
+async function holdsFunction(s: vscode.SymbolInformation): Promise<boolean> {
+  try {
+    const doc = await vscode.workspace.openTextDocument(s.location.uri);
+    const head = doc.getText(s.location.range).slice(0, 300);
+    const afterName = head.slice(head.indexOf(symbolName(s)) + symbolName(s).length);
+    // `= async (a) =>`, `= function`, `= x =>`, and wrapped handlers like `= useCallback(async () =>`.
+    return /^\s*(:[^=]*)?[=:]\s*([\w.]+\(\s*)?(async\s+)?(function\b|\([^)]*\)\s*(:[^=]*)?=>|\w+\s*=>)/.test(afterName);
+  } catch {
+    return false;
+  }
+}
+
+/** Names and paths that usually mark where a request or user action enters the code. */
+const ENTRY_LIKE = /(controller|route|router|handler|resolver|endpoint|api\/|pages\/|app\/.*\/(page|route)\.|actions?\.|gateway|listener)/i;
 
 /**
  * Workspace symbol search through the TS language server. tsserver only answers
@@ -66,15 +106,21 @@ export async function findCandidates(keywords: string[], limit = 50): Promise<Ca
 
       const name = symbolName(s).toLowerCase();
       const haystack = `${name} ${s.containerName.toLowerCase()} ${uri.path.toLowerCase()}`;
+      // Best single match, not a sum: a name hit by several synonyms isn't more relevant.
       let score = 0;
       for (const k of keywords) {
         const kw = k.toLowerCase();
-        if (name === kw) score += 3;
-        else if (name.includes(kw)) score += 2;
-        else if (haystack.includes(kw)) score += 1;
+        const m = name === kw ? 3 : name.includes(kw) ? 2 : haystack.includes(kw) ? 1 : 0;
+        if (m > score) score = m;
       }
+      if (score === 0) continue;
+      // Variables and properties only count when they hold a function (`const login = async () => …`),
+      // never locals like `const token = …` inside another function.
+      if (!TRUE_CALLABLE.has(s.kind) && !(await holdsFunction(s))) continue;
       // Functions and methods are better entry points than variables/properties.
       if (s.kind === vscode.SymbolKind.Function || s.kind === vscode.SymbolKind.Method) score += 0.5;
+      // Prefer where the flow starts (controllers, routes, handlers) over the helpers they call.
+      if (ENTRY_LIKE.test(uri.path) || ENTRY_LIKE.test(s.containerName) || /(Handler|Controller|Resolver)$/.test(symbolName(s))) score += 1.5;
       byKey.set(key, { symbol: s, score });
     }
   }

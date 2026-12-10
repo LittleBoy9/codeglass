@@ -40,6 +40,8 @@ function fileHue(file: string): number {
   return Math.abs(hash) % 360;
 }
 
+const hasSteps = (g: FlowGraph) => g.nodes.some((n) => n.step !== undefined);
+
 const reveal = (loc: Loc) => vscode.postMessage({ type: 'reveal', loc });
 
 // ---------------------------------------------------------------------------
@@ -83,9 +85,9 @@ function renderGraph(g: FlowGraph) {
   edgeEls.clear();
   listEls.clear();
 
-  // Edges arrive in call order; for narrated flows, order siblings by step number instead.
+  // Edges arrive in call order; when there are steps, order siblings by step number instead.
   const stepOf = new Map(g.nodes.map((n) => [n.id, n.step ?? Infinity]));
-  const layoutEdges = g.narrated ? [...g.edges].sort((a, b) => stepOf.get(a.to)! - stepOf.get(b.to)!) : g.edges;
+  const layoutEdges = hasSteps(g) ? [...g.edges].sort((a, b) => stepOf.get(a.to)! - stepOf.get(b.to)!) : g.edges;
   layout = layoutGraph(
     g.nodes.map((n) => n.id),
     layoutEdges,
@@ -97,10 +99,15 @@ function renderGraph(g: FlowGraph) {
   const badges = h(
     'div',
     { class: 'badges' },
-    h('span', { class: 'badge', text: g.narrated ? 'Explained by AI' : 'Raw call graph' }),
+    h('span', {
+      class: 'badge',
+      text: g.explainedBy === 'Offline' ? 'Offline: no AI' : g.explainedBy ? `Explained by ${g.explainedBy}` : 'Raw call graph',
+      title: g.explainedBy === 'Offline' ? "Steps follow the code's call order; descriptions come from its comments. Run \"CodeFlow: Choose AI Provider…\" to add AI explanations." : '',
+    }),
     h('span', { class: 'badge', text: `${g.nodes.length} functions` }),
     g.truncated ? h('span', { class: 'badge warn', text: 'Truncated: raise codeflow.maxNodes / maxDepth to see more', title: 'Some calls were not followed' }) : null,
   );
+  for (const note of g.notes ?? []) badges.append(h('span', { class: 'badge warn', text: note }));
   const tools = h('div', { class: 'tools' });
   for (const [label, title, fn] of [
     ['◀', 'Previous step (←)', () => stepBy(-1)],
@@ -226,10 +233,10 @@ function renderSidebar(g: FlowGraph, byId: Map<string, FlowNode>): HTMLElement {
   const aside = h('aside');
 
   // Steps (or plain function list when there is no narration)
-  const ordered = g.narrated
+  const ordered = hasSteps(g)
     ? g.nodes.filter((n) => n.step !== undefined).sort((a, b) => a.step! - b.step!)
     : g.nodes;
-  aside.append(h('h2', { text: g.narrated ? 'Steps' : 'Functions' }));
+  aside.append(h('h2', { text: hasSteps(g) ? 'Steps' : 'Functions' }));
   const list = h('ol', { class: 'steps' });
   for (const n of ordered) {
     const li = h(
@@ -288,7 +295,7 @@ function select(id: string, opts: { reveal?: boolean; center?: boolean } = {}) {
 
 function stepBy(delta: number) {
   if (!graph) return;
-  const order = graph.narrated
+  const order = hasSteps(graph)
     ? graph.nodes.filter((n) => n.step !== undefined).sort((a, b) => a.step! - b.step!)
     : graph.nodes;
   if (!order.length) return;

@@ -1,8 +1,8 @@
 {
   "name": "codeflow",
   "displayName": "CodeFlow",
-  "description": "Understand how your code works: ask about a feature and get a clickable, step-by-step flow graph.",
-  "version": "0.0.1",
+  "description": "Understand how your code works: ask about a feature and get a clickable, step-by-step flow graph. Works with Claude, Copilot, Codex, OpenCode, Ollama or fully offline.",
+  "version": "0.1.0",
   "publisher": "sounak001",
   "license": "MIT",
   "repository": {
@@ -21,21 +21,37 @@
     "flow",
     "code map",
     "visualization",
-    "understand code"
+    "understand code",
+    "claude",
+    "copilot",
+    "ollama",
+    "offline"
   ],
   "main": "./dist/extension.js",
-  "activationEvents": [],
+  "activationEvents": [
+    "workspaceContains:**/{package.json,tsconfig.json,jsconfig.json}"
+  ],
   "contributes": {
     "commands": [
       {
         "command": "codeflow.explainFeature",
-        "title": "Explain a Feature Flow\u2026",
+        "title": "Explain a Feature Flow…",
         "category": "CodeFlow",
         "icon": "$(type-hierarchy)"
       },
       {
         "command": "codeflow.flowFromHere",
         "title": "Show Flow From Here",
+        "category": "CodeFlow"
+      },
+      {
+        "command": "codeflow.chooseProvider",
+        "title": "Choose AI Provider…",
+        "category": "CodeFlow"
+      },
+      {
+        "command": "codeflow.setApiKey",
+        "title": "Set API Key…",
         "category": "CodeFlow"
       }
     ],
@@ -46,11 +62,83 @@
           "when": "editorLangId =~ /^(typescript|javascript)(react)?$/",
           "group": "navigation@100"
         }
+      ],
+      "editor/title": [
+        {
+          "command": "codeflow.explainFeature",
+          "when": "editorLangId =~ /^(typescript|javascript)(react)?$/",
+          "group": "navigation@100"
+        }
       ]
     },
     "configuration": {
       "title": "CodeFlow",
       "properties": {
+        "codeflow.provider": {
+          "type": "string",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "offline",
+            "claude-code",
+            "codex",
+            "opencode",
+            "gemini",
+            "vscode-lm",
+            "anthropic",
+            "openai",
+            "ollama",
+            "custom"
+          ],
+          "enumDescriptions": [
+            "Ask on first use, then remember the choice here.",
+            "No AI. Steps follow the code's call order; explanations come from doc comments. Nothing leaves your machine.",
+            "Claude Code CLI (`claude`), using your Claude login.",
+            "OpenAI Codex CLI (`codex`). Untested preset.",
+            "OpenCode CLI (`opencode`). Untested preset.",
+            "Gemini CLI (`gemini`). Untested preset.",
+            "A VS Code chat model, e.g. GitHub Copilot.",
+            "Anthropic API with an API key (claude-opus-5-5 by default).",
+            "Any OpenAI-compatible /chat/completions server: OpenAI, OpenRouter, LM Studio, Groq…",
+            "A local Ollama model. Nothing leaves your machine.",
+            "Your own command (codeflow.customCommand)."
+          ],
+          "markdownDescription": "Which AI explains the flow. Run **CodeFlow: Choose AI Provider…** to pick from what's installed."
+        },
+        "codeflow.model": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model for the chosen provider, e.g. `sonnet` for Claude Code, `claude-opus-5-5` for the Anthropic API, `llama3.1` for Ollama. Empty uses the provider's default."
+        },
+        "codeflow.cliPath": {
+          "type": "string",
+          "default": "",
+          "description": "Full path to the CLI for claude-code / codex / opencode / gemini, if it isn't found automatically."
+        },
+        "codeflow.customCommand": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Command for the `custom` provider, e.g. `[\"llm\", \"-m\", \"gpt-4o\"]`. The prompt is sent on stdin, or replaces `{prompt}` in an argument."
+        },
+        "codeflow.openaiBaseUrl": {
+          "type": "string",
+          "default": "https://api.openai.com/v1",
+          "description": "Base URL for the OpenAI-compatible provider."
+        },
+        "codeflow.ollamaUrl": {
+          "type": "string",
+          "default": "http://localhost:11434",
+          "description": "Ollama server URL."
+        },
+        "codeflow.timeoutSeconds": {
+          "type": "number",
+          "default": 180,
+          "minimum": 10,
+          "description": "Give up on an AI answer after this long and show the offline view."
+        },
         "codeflow.maxDepth": {
           "type": "number",
           "default": 4,
@@ -64,16 +152,6 @@
           "minimum": 5,
           "maximum": 300,
           "description": "Stop expanding the graph after this many functions."
-        },
-        "codeflow.useLanguageModel": {
-          "type": "boolean",
-          "default": true,
-          "description": "Use a VS Code language model (e.g. Copilot) to pick entry points, trim the graph and explain each step. When off, CodeFlow shows the raw call graph."
-        },
-        "codeflow.modelFamily": {
-          "type": "string",
-          "default": "",
-          "description": "Preferred language model family (e.g. 'claude-sonnet-4', 'gpt-4o'). Leave empty to use the first available model."
         }
       }
     }
@@ -91,5 +169,8 @@
     "@types/vscode": "^1.95.0",
     "esbuild": "^0.24.0",
     "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0"
   }
 }

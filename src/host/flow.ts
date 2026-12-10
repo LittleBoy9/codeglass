@@ -1,80 +1,140 @@
 import * as vscode from 'vscode';
 import { aliasNodes, applyNarration, type Narration } from '../shared/narration';
+import { extractDocComment, offlineNarration } from '../shared/offline';
 import type { FlowGraph } from '../shared/types';
 import { buildCallGraph, fromLoc, prepareAt, type BuildOptions } from './callGraph';
 import { findCandidates, keywordsFromQuery, symbolName, type Candidate } from './entryPoints';
-import { Llm } from './llm';
+import { LlmError, parseJsonObject, type Llm } from './llm';
 
 /** An error whose message is meant for the user, not a bug. */
 export class UserError extends Error {}
 
 export type Report = (message: string) => void;
 
+/** One run of a command: the chosen model (if any), progress reporting, and warnings to show. */
+export interface Session {
+  llm?: Llm;
+  report: Report;
+  token: vscode.CancellationToken;
+  notes: string[];
+}
+
 function buildOptions(): BuildOptions {
   const c = vscode.workspace.getConfiguration('codeflow');
   return { maxDepth: c.get('maxDepth', 4), maxNodes: c.get('maxNodes', 60) };
 }
 
-/** "How does authentication work?" → entry points → call graph → narrated flow. */
-export async function explainFeature(
-  question: string,
-  report: Report,
-  token: vscode.CancellationToken,
-): Promise<FlowGraph> {
-  const llm = await Llm.pick();
+/** Ask the model for JSON. Failures become a note and `undefined`, so the caller can fall back. */
+async function askJson<T>(s: Session, prompt: string): Promise<T | undefined> {
+  if (!s.llm) return undefined;
+  try {
+    const text = await s.llm.complete(prompt, s.token);
+    const parsed = parseJsonObject<T>(text);
+    if (!parsed && !s.token.isCancellationRequested) addNote(s, `${s.llm.label} did not return valid JSON.`);
+    return parsed;
+  } catch (err) {
+    if (s.token.isCancellationRequested) return undefined;
+    addNote(s, err instanceof LlmError ? err.message : `${s.llm.label} failed: ${String(err)}`);
+    if (!(err instanceof LlmError)) console.error('[CodeFlow]', err);
+    return undefined;
+  }
+}
+
+function addNote(s: Session, note: string) {
+  if (!s.notes.includes(note)) s.notes.push(note);
+}
+
+/** "How does authentication work?" → entry points → call graph → explained flow. */
+export async function explainFeature(question: string, s: Session): Promise<FlowGraph> {
+  const { llm, report } = s;
 
   report('Searching for relevant code…');
   let keywords = keywordsFromQuery(question);
-  if (llm) {
-    const r = await llm.askJson<{ keywords?: unknown }>(keywordPrompt(question), token);
+  // Slow providers (CLI agents) skip this optional call; the built-in keyword list is good enough.
+  if (llm?.fast) {
+    const r = await askJson<{ keywords?: unknown }>(s, keywordPrompt(question));
     const fromModel = Array.isArray(r?.keywords) ? r.keywords.filter((k): k is string => typeof k === 'string') : [];
-    keywords = [...new Set([...fromModel, ...keywords])].slice(0, 15);
+    keywords = [...new Set([...fromModel, ...keywords])].slice(0, 20);
   }
   const candidates = await findCandidates(keywords);
   if (!candidates.length) {
     throw new UserError(
-      `No functions matching "${keywords.join(', ')}" were found. Open a TS/JS file so the language server loads the project, or try "Show Flow From Here" on a function.`,
+      `No functions matching "${keywords.slice(0, 8).join(', ')}" were found. Use words that appear in your function names, or right-click a function → "Show Flow From Here".`,
     );
   }
 
-  report('Picking the entry point…');
   let chosen = fallbackEntryPoints(candidates);
   if (llm) {
-    const r = await llm.askJson<{ entryPoints?: unknown }>(entryPointPrompt(question, candidates), token);
+    report(`Picking the entry point with ${llm.label}…`);
+    const r = await askJson<{ entryPoints?: unknown }>(s, entryPointPrompt(question, candidates));
     const picked = Array.isArray(r?.entryPoints)
       ? r.entryPoints.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < candidates.length)
       : [];
     if (picked.length) chosen = [...new Set(picked)].slice(0, 3).map((i) => candidates[i]);
   }
 
-  const roots = (await Promise.all(chosen.map((c) => prepareCandidate(c)))).flat();
+  let roots = (await Promise.all(chosen.map((c) => prepareCandidate(c)))).flat();
+  // If none of the picks resolve, fall through the rest of the ranked list.
+  for (const c of candidates.slice(0, 15)) {
+    if (roots.length) break;
+    if (!chosen.includes(c)) roots = await prepareCandidate(c);
+  }
   if (!roots.length) throw new UserError('Could not build a call hierarchy for the matching functions.');
 
   report('Following calls…');
-  const graph = await buildCallGraph(roots, buildOptions(), token);
-  if (!llm) return graph;
-
-  report(`Explaining the flow with ${llm.name}…`);
-  return narrate(llm, graph, question, token);
+  const graph = await buildCallGraph(roots, buildOptions(), s.token);
+  return explain(graph, question, s);
 }
 
 /** Right-click → "Show Flow From Here". */
-export async function flowFromPosition(
-  uri: vscode.Uri,
-  position: vscode.Position,
-  report: Report,
-  token: vscode.CancellationToken,
-): Promise<FlowGraph> {
+export async function flowFromPosition(uri: vscode.Uri, position: vscode.Position, s: Session): Promise<FlowGraph> {
   const roots = await prepareAt(uri, position);
   if (!roots.length) throw new UserError('Put the cursor on a function or method name, then try again.');
 
-  report('Following calls…');
-  const graph = await buildCallGraph(roots, buildOptions(), token);
+  s.report('Following calls…');
+  const graph = await buildCallGraph(roots, buildOptions(), s.token);
+  return explain(graph, `What happens when ${roots[0].name} runs?`, s);
+}
 
-  const llm = await Llm.pick();
-  if (!llm) return graph;
-  report(`Explaining the flow with ${llm.name}…`);
-  return narrate(llm, graph, `What happens when ${roots[0].name} runs?`, token);
+/** Model narration when available; otherwise (or if it fails) the offline explanation. */
+async function explain(graph: FlowGraph, question: string, s: Session): Promise<FlowGraph> {
+  let result: FlowGraph | undefined;
+  if (s.llm) {
+    s.report(`Explaining the flow with ${s.llm.label}…`);
+    const narrated = await narrate(s, graph, question);
+    if (narrated.narrated) result = { ...narrated, explainedBy: s.llm.label };
+    else if (!s.token.isCancellationRequested) addNote(s, `${s.llm.label} could not explain this flow, so this is the offline view.`);
+  }
+  if (!result) {
+    const { docs, signatureOnly } = await collectOfflineHints(graph);
+    result = offlineNarration(graph, docs, signatureOnly);
+  }
+  return { ...result, notes: s.notes.length ? [...s.notes] : undefined };
+}
+
+/** Doc comments above each function, and which nodes are declarations without a body. */
+async function collectOfflineHints(graph: FlowGraph): Promise<{ docs: Map<string, string>; signatureOnly: Set<string> }> {
+  const docs = new Map<string, string>();
+  const signatureOnly = new Set<string>();
+  const lines = new Map<string, string[]>();
+  for (const n of graph.nodes) {
+    if (n.external) continue;
+    let ls = lines.get(n.body.uri);
+    if (!ls) {
+      try {
+        ls = (await vscode.workspace.openTextDocument(vscode.Uri.parse(n.body.uri))).getText().split(/\r?\n/);
+      } catch {
+        ls = [];
+      }
+      lines.set(n.body.uri, ls);
+    }
+    const doc = extractDocComment(ls, n.body.startLine);
+    if (doc) docs.set(n.id, doc);
+    // `json(data: unknown): void;` in an interface: there's no code to step into.
+    const decl = ls.slice(n.body.startLine, n.body.endLine + 1).join('\n');
+    if (!decl.includes('{') && !decl.includes('=>') && decl.trim().endsWith(';')) signatureOnly.add(n.id);
+  }
+  return { docs, signatureOnly };
 }
 
 function fallbackEntryPoints(candidates: Candidate[]): Candidate[] {
@@ -101,10 +161,10 @@ async function prepareCandidate(c: Candidate): Promise<vscode.CallHierarchyItem[
 // Narration: the model trims the graph and explains each step. Every id it
 // returns is checked against the real graph, so a click always lands on real code.
 
-async function narrate(llm: Llm, graph: FlowGraph, question: string, token: vscode.CancellationToken): Promise<FlowGraph> {
+async function narrate(s: Session, graph: FlowGraph, question: string): Promise<FlowGraph> {
   const { alias, aliasOf } = aliasNodes(graph);
-  const prompt = await narrationPrompt(llm, graph, question, aliasOf);
-  const r = await llm.askJson<Narration>(prompt, token);
+  const prompt = await narrationPrompt(s.llm!, graph, question, aliasOf);
+  const r = await askJson<Narration>(s, prompt);
   return applyNarration(graph, r, alias);
 }
 

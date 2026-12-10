@@ -15,6 +15,7 @@ function setSessionCookie(res: Res, token: string) {
   res.cookie('session', token);
 }
 
+/** Handles POST /login: validates the body, checks credentials, then sets a session cookie. */
 export async function loginHandler(req: Req, res: Res) {
   try {
     const { email, password } = validateLoginBody(req.body);

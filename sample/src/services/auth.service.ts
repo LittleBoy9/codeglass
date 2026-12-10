@@ -7,6 +7,11 @@ const MAX_ATTEMPTS = 5;
 export class AuthError extends Error {}
 
 export class AuthService {
+  /**
+   * Checks an email and password against the stored user.
+   * Locks the account after 5 failed attempts.
+   * @param email the login email
+   */
   async authenticate(email: string, password: string): Promise<User> {
     const user = await userRepository.findByEmail(email);
     if (!user) throw new AuthError('Invalid email or password');

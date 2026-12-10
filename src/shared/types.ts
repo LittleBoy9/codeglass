@@ -50,6 +50,10 @@ export interface FlowGraph {
   truncated: boolean;
   /** Steps and explanations came from a language model. */
   narrated: boolean;
+  /** Who produced the steps: a model/provider label, or "Offline". Undefined = raw graph. */
+  explainedBy?: string;
+  /** Warnings to show the user, e.g. "AI explanation failed, showing offline view". */
+  notes?: string[];
 }
 
 export type HostToWebview =
