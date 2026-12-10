@@ -207,6 +207,28 @@ export function buildLevel(index: Map<string, FileInfo>, scope: string[], opts: 
     });
   }
 
+  // NestJS: a shortcut into this area's HTTP endpoints.
+  let routeCount = 0;
+  let controllerCount = 0;
+  for (const f of index.values()) {
+    if (!f.nest?.controllers.length || !inScope(f.path)) continue;
+    controllerCount += f.nest.controllers.length;
+    routeCount += f.nest.controllers.reduce((n, c) => n + c.routes.length, 0);
+  }
+  if (routeCount) {
+    nodes.unshift({
+      id: '__routes__',
+      name: 'API routes',
+      kind: 'routes',
+      file: '',
+      loc: pointLoc(scope[0]),
+      body: pointLoc(scope[0]),
+      drill: `routes:${scope.join('|')}`,
+      meta: `${routeCount} route${routeCount === 1 ? '' : 's'} · ${controllerCount} controller${controllerCount === 1 ? '' : 's'}`,
+      explanation: 'NestJS HTTP endpoints in this part of the code. Click to browse them by controller, then open any route to see its whole request flow.',
+    });
+  }
+
   const ids = new Set(nodes.map((n) => n.id));
   let edgeList = [...edges.values()].filter((e) => ids.has(e.from) && ids.has(e.to));
   // A level with hundreds of arrows is unreadable: keep the strongest, but at least one per part.

@@ -131,7 +131,8 @@ export function offlineNarration(
 
   const nodes = [...byId.values()];
   const files = new Set(nodes.filter((n) => !n.external).map((n) => n.file)).size;
-  const rootNames = graph.roots.map((r) => byId.get(r)?.name ?? r).join(', ');
+  // The title is the route ("POST /api/auth/login") for NestJS flows, else the starting functions.
+  const rootNames = graph.title || graph.roots.map((r) => byId.get(r)?.name ?? r).join(', ');
   const documented = nodes.filter((n) => n.explanation).length;
   return {
     ...graph,

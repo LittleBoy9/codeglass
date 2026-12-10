@@ -2,7 +2,8 @@ import * as vscode from 'vscode';
 import type { FlowGraph, Loc } from './shared/types';
 import { explainFeature, flowFromPosition, UserError, type Session } from './host/flow';
 import { FlowPanel } from './host/flowPanel';
-import { CodebaseIndex, Navigator } from './host/explore';
+import { CodebaseIndex } from './host/codebaseIndex';
+import { Navigator } from './host/explore';
 import { FlowHistory, revealLoc } from './host/history';
 import { chooseProvider, providerLabel, resolveLlm, setApiKey } from './host/llm';
 
@@ -66,7 +67,7 @@ export function activate(context: vscode.ExtensionContext): void {
         ignoreFocusOut: true,
       });
       if (!question?.trim()) return;
-      await run(context, history, question.trim(), (s) => explainFeature(question.trim(), s));
+      await run(context, history, question.trim(), (s) => explainFeature(question.trim(), { ...s, index }));
     }),
 
     vscode.commands.registerCommand('codeflow.flowFromHere', async () => {
@@ -77,7 +78,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       const { document, selection } = editor;
       const word = document.getText(document.getWordRangeAtPosition(selection.active)) || 'selection';
-      await run(context, history, `Flow from ${word}`, (s) => flowFromPosition(document.uri, selection.active, s));
+      await run(context, history, `Flow from ${word}`, (s) => flowFromPosition(document.uri, selection.active, { ...s, index }));
     }),
 
     vscode.commands.registerCommand('codeflow.chooseProvider', async () => {

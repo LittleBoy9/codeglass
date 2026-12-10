@@ -3,8 +3,10 @@ import { aliasNodes, applyNarration, type Narration } from '../shared/narration'
 import { extractDocComment, offlineNarration } from '../shared/offline';
 import type { FlowGraph } from '../shared/types';
 import { buildCallGraph, fromLoc, prepareAt, type BuildOptions } from './callGraph';
+import type { CodebaseIndex, RouteRef } from './codebaseIndex';
 import { findCandidates, keywordsFromQuery, symbolName, type Candidate } from './entryPoints';
 import { LlmError, parseJsonObject, type Llm } from './llm';
+import { linkFinder, routeAt, routeFlow } from './nestFlow';
 
 /** An error whose message is meant for the user, not a bug. */
 export class UserError extends Error {}
@@ -17,11 +19,26 @@ export interface Session {
   report: Report;
   token: vscode.CancellationToken;
   notes: string[];
+  /** Codebase index, for NestJS routes/events. Optional: flows work without it. */
+  index?: CodebaseIndex;
 }
 
-function buildOptions(): BuildOptions {
+export function buildOptions(s: Pick<Session, 'index'>): BuildOptions {
   const c = vscode.workspace.getConfiguration('codeflow');
-  return { maxDepth: c.get('maxDepth', 4), maxNodes: c.get('maxNodes', 60) };
+  return { maxDepth: c.get('maxDepth', 5), maxNodes: c.get('maxNodes', 60), links: linkFinder(s.index) };
+}
+
+/** Flow from a function; for a NestJS route handler, the whole request pipeline first. */
+export async function flowAt(uri: vscode.Uri, position: vscode.Position, s: Session): Promise<FlowGraph | undefined> {
+  const roots = await prepareAt(uri, position);
+  if (!roots.length) return undefined;
+  const route = await routeAt(s.index, uri, roots[0].selectionRange.start.line).catch(() => undefined);
+  if (route && s.index) {
+    s.report(`Following ${route.route.verb} ${route.fullPath}…`);
+    return routeFlow(route, s.index, buildOptions(s), s.token);
+  }
+  s.report('Following calls…');
+  return buildCallGraph(roots, buildOptions(s), s.token);
 }
 
 /** Ask the model for JSON. Failures become a note and `undefined`, so the caller can fall back. */
@@ -56,7 +73,7 @@ export async function explainFeature(question: string, s: Session): Promise<Flow
     const fromModel = Array.isArray(r?.keywords) ? r.keywords.filter((k): k is string => typeof k === 'string') : [];
     keywords = [...new Set([...fromModel, ...keywords])].slice(0, 20);
   }
-  const candidates = await findCandidates(keywords);
+  const candidates = mergeRouteCandidates(await findCandidates(keywords), await routeCandidates(s, keywords));
   if (!candidates.length) {
     throw new UserError(
       `No functions matching "${keywords.slice(0, 8).join(', ')}" were found. Use words that appear in your function names, or right-click a function → "Show Flow From Here".`,
@@ -73,6 +90,13 @@ export async function explainFeature(question: string, s: Session): Promise<Flow
     if (picked.length) chosen = [...new Set(picked)].slice(0, 3).map((i) => candidates[i]);
   }
 
+  // A NestJS route was picked: show its whole request pipeline.
+  const route = chosen.find((c) => c.route)?.route;
+  if (route && s.index) {
+    report(`Following ${route.route.verb} ${route.fullPath}…`);
+    return explain(await routeFlow(route, s.index, buildOptions(s), s.token), question, s);
+  }
+
   let roots = (await Promise.all(chosen.map((c) => prepareCandidate(c)))).flat();
   // If none of the picks resolve, fall through the rest of the ranked list.
   for (const c of candidates.slice(0, 15)) {
@@ -82,18 +106,43 @@ export async function explainFeature(question: string, s: Session): Promise<Flow
   if (!roots.length) throw new UserError('Could not build a call hierarchy for the matching functions.');
 
   report('Following calls…');
-  const graph = await buildCallGraph(roots, buildOptions(), s.token);
+  const graph = await buildCallGraph(roots, buildOptions(s), s.token);
   return explain(graph, question, s);
 }
 
 /** Right-click → "Show Flow From Here". */
 export async function flowFromPosition(uri: vscode.Uri, position: vscode.Position, s: Session): Promise<FlowGraph> {
-  const roots = await prepareAt(uri, position);
-  if (!roots.length) throw new UserError('Put the cursor on a function or method name, then try again.');
+  const graph = await flowAt(uri, position, s);
+  if (!graph) throw new UserError('Put the cursor on a function or method name, then try again.');
+  return explain(graph, `What happens when ${graph.title} runs?`, s);
+}
 
-  s.report('Following calls…');
-  const graph = await buildCallGraph(roots, buildOptions(), s.token);
-  return explain(graph, `What happens when ${roots[0].name} runs?`, s);
+/** NestJS routes whose path or handler matches the question. Routes are where requests start. */
+async function routeCandidates(s: Session, keywords: string[]): Promise<Candidate[]> {
+  if (!s.index) return [];
+  const routes = await s.index.routes().catch(() => [] as RouteRef[]);
+  const out: Candidate[] = [];
+  for (const r of routes) {
+    const segments = r.fullPath.toLowerCase().split(/[/:-]+/).filter(Boolean);
+    const handler = `${r.route.className}.${r.route.method}`.toLowerCase();
+    let score = 0;
+    for (const k of keywords.map((x) => x.toLowerCase())) {
+      const m = segments.includes(k) ? 3 : segments.some((seg) => seg.includes(k)) ? 2.5 : r.route.method.toLowerCase().includes(k) ? 2 : handler.includes(k) ? 1 : 0;
+      if (m > score) score = m;
+    }
+    if (!score) continue;
+    const uri = vscode.Uri.file(r.file);
+    const pos = new vscode.Position(r.route.line, r.route.char);
+    const symbol = new vscode.SymbolInformation(r.route.method, vscode.SymbolKind.Method, r.route.className, new vscode.Location(uri, pos));
+    out.push({ symbol, score: score + 2.5, route: r });
+  }
+  return out;
+}
+
+function mergeRouteCandidates(symbols: Candidate[], routes: Candidate[]): Candidate[] {
+  const routeKeys = new Set(routes.map((c) => `${c.route!.file}#${c.route!.route.line}`));
+  const rest = symbols.filter((c) => !routeKeys.has(`${c.symbol.location.uri.fsPath}#${c.symbol.location.range.start.line}`));
+  return [...routes, ...rest].sort((a, b) => b.score - a.score).slice(0, 50);
 }
 
 /** Model narration when available; otherwise (or if it fails) the offline explanation. */
@@ -201,7 +250,7 @@ async function narrationPrompt(
 
   const sections: string[] = [];
   for (const n of graph.nodes) {
-    const header = `### ${aliasOf.get(n.id)}: ${n.name}${n.detail ? ` (${n.detail})` : ''} [${n.kind}] ${n.file}:${n.loc.startLine + 1}`;
+    const header = `### ${aliasOf.get(n.id)}: ${n.name}${n.detail ? ` (${n.detail})` : ''} [${n.kind}]${n.badge ? ` {${n.badge}}` : ''} ${n.file}:${n.loc.startLine + 1}`;
     if (n.external) {
       sections.push(`${header}\n(library code, not shown)`);
       continue;
@@ -217,14 +266,18 @@ async function narrationPrompt(
     sections.push(`${header}\n\`\`\`\n${code}\n\`\`\``);
   }
 
-  const edges = graph.edges.map((e) => `${aliasOf.get(e.from)} -> ${aliasOf.get(e.to)}`).join(', ');
+  // Non-call links are spelled out, so the model knows a guard runs before the handler or an event reaches a listener.
+  const edges = graph.edges
+    .map((e) => (e.kind && e.kind !== 'call' ? `${aliasOf.get(e.from)} -[${e.label ?? e.kind}]-> ${aliasOf.get(e.to)}` : `${aliasOf.get(e.from)} -> ${aliasOf.get(e.to)}`))
+    .join(', ');
   const roots = graph.roots.map((id) => aliasOf.get(id)).join(', ');
 
   return `You are helping a developer understand how a feature works in their TypeScript/JavaScript codebase. They may not have written this code themselves.
 
 Question: "${question}"
 
-Static analysis found the call graph below, starting from ${roots}. Calls: ${edges || '(none)'}
+Static analysis found the call graph below, starting from ${roots}. Links: ${edges || '(none)'}
+(Plain arrows are direct calls. Labelled arrows: "then" = request pipeline order in NestJS (guards, interceptors, pipes run before the handler), "implemented by" = interface method resolved to its implementation, "event …" / "job …" / "message …" = handled asynchronously by a listener, queue worker or microservice handler. Nodes in {braces} have that role.)
 
 ${sections.join('\n\n')}
 
@@ -255,7 +308,8 @@ function entryPointPrompt(question: string, candidates: Candidate[]): string {
     .map((c, i) => {
       const s = c.symbol;
       const file = vscode.workspace.asRelativePath(s.location.uri, false);
-      return `${i}. ${s.containerName ? `${s.containerName}.` : ''}${symbolName(s)} [${vscode.SymbolKind[s.kind]}] ${file}:${s.location.range.start.line + 1}`;
+      const route = c.route ? `${c.route.route.verb} ${c.route.fullPath} → ` : '';
+      return `${i}. ${route}${s.containerName ? `${s.containerName}.` : ''}${symbolName(s)} [${c.route ? 'HTTP route' : vscode.SymbolKind[s.kind]}] ${file}:${s.location.range.start.line + 1}`;
     })
     .join('\n');
 

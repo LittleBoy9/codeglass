@@ -2,7 +2,7 @@
   "name": "codeflow",
   "displayName": "CodeFlow",
   "description": "Understand how your code works: ask about a feature and get a clickable, step-by-step flow graph. Works with Claude, Copilot, Codex, OpenCode, Ollama or fully offline.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "sounak001",
   "license": "MIT",
   "repository": {
@@ -235,7 +235,7 @@
         },
         "codeflow.maxDepth": {
           "type": "number",
-          "default": 4,
+          "default": 5,
           "minimum": 1,
           "maximum": 10,
           "description": "How many call levels to follow from the entry point."

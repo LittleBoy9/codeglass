@@ -3,6 +3,7 @@
 // scales to very large repos. No vscode import, so it can be tested with plain Node.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { parseNest, type NestInfo } from './nest.ts';
 
 export interface ImportRef {
   /** Resolved absolute file path, or a package directory for workspace packages. */
@@ -17,6 +18,8 @@ export interface FileInfo {
   imports: ImportRef[];
   /** Exported names, for describing what a file/folder defines. */
   exports: string[];
+  /** NestJS controllers, routes, handlers… when the file has any. */
+  nest?: NestInfo;
 }
 
 export const SOURCE_EXT = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
@@ -205,7 +208,8 @@ function toFileInfo(p: string, text: string, resolver: Resolver): FileInfo {
       imports.push({ target, line });
     }
   }
-  return { path: p, lines: parsed.lines, imports, exports: parsed.exports };
+  const nest = parseNest(text);
+  return { path: p, lines: parsed.lines, imports, exports: parsed.exports, ...(nest ? { nest } : {}) };
 }
 
 /** Read and parse files with bounded concurrency. */

@@ -3,6 +3,8 @@ import * as vscode from 'vscode';
 export interface Candidate {
   symbol: vscode.SymbolInformation;
   score: number;
+  /** Set when this candidate is a NestJS route handler. */
+  route?: import('./codebaseIndex').RouteRef;
 }
 
 const CALLABLE = new Set([

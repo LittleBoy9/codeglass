@@ -29,6 +29,8 @@ export interface FlowNode {
   drill?: string;
   /** Short subtitle, e.g. "12 files · 1.4k lines". */
   meta?: string;
+  /** Role tag, e.g. "POST /api/auth/login", "Guard", "Event handler". */
+  badge?: string;
   // Filled in by the language model, when available:
   step?: number;
   title?: string;
@@ -44,6 +46,13 @@ export interface FlowEdge {
   indirect?: boolean;
   /** How many imports/calls this arrow stands for (codebase map). */
   weight?: number;
+  /**
+   * What links the two: a direct call (default), an interface implemented by a class,
+   * an event/queue/message handled elsewhere, or a request-pipeline step (guard → handler).
+   */
+  kind?: 'call' | 'implementation' | 'event' | 'queue' | 'message' | 'pipeline';
+  /** Short text on the arrow, e.g. the event name. */
+  label?: string;
 }
 
 export interface FlowGraph {

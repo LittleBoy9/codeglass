@@ -35,6 +35,19 @@ In the graph:
 
 Dashed boxes are library code. Dashed arrows mean "calls this through helpers that were hidden".
 
+## NestJS
+
+CodeFlow understands NestJS apps beyond plain function calls:
+
+- **Routes are entry points.** `@Controller` + `@Get/@Post/…` (with the `setGlobalPrefix` prefix) become routes like `POST /api/auth/login`. Ask "how does login work?" and the flow starts at the route. In the codebase map, an **API routes** box lists controllers → routes → each route's flow.
+- **The request pipeline.** A route's flow starts with what runs before the handler, in NestJS order: `@UseGuards` → `@UseInterceptors` → `@UsePipes` → handler. Passport is followed through: `AuthGuard('jwt')` (or a `JwtAuthGuard extends AuthGuard('jwt')`) leads to your `JwtStrategy.validate`. Library pieces like `ValidationPipe` appear as dimmed boxes.
+- **Dependency injection.** Services injected by class type resolve directly. Calls through an interface or token (`@Inject(USER_REPO) repo: UserRepository`) are followed to the implementing class.
+- **Events, queues and microservices.** `emit('user.created')` is linked to `@OnEvent('user.created')` (wildcards too), `emailQueue.add('welcome')` to `@Process('welcome')` (or the queue's default processor, Bull or BullMQ), and `client.send/emit('pattern')` to `@MessagePattern` / `@EventPattern`. The event or job name is written on the arrow.
+
+Right-clicking a controller method → **Show Flow From Here** includes its pipeline automatically. The `sample-nest/` folder is a small app that exercises all of this.
+
+Not covered yet: global guards/interceptors (`APP_GUARD`, `app.useGlobalGuards`), middleware, exception filters, and `@Cron` jobs.
+
 ## AI providers
 
 | Provider | Setup | Where your code goes |
@@ -75,14 +88,14 @@ There's no background indexing: work only happens when you run a command.
 | `codeflow.openaiBaseUrl` | OpenAI | Base URL for the OpenAI-compatible provider |
 | `codeflow.ollamaUrl` | `http://localhost:11434` | Ollama server |
 | `codeflow.timeoutSeconds` | 180 | Give up on the AI and show the offline view after this long |
-| `codeflow.maxDepth` | 4 | Call levels to follow from the entry point |
+| `codeflow.maxDepth` | 5 | Call levels to follow from the entry point |
 | `codeflow.maxNodes` | 60 | Stop expanding after this many functions |
 
 API keys are stored in VS Code's secret storage, never in settings.
 
 ## Known limits
 
-- Static call analysis can't see calls that only happen at runtime: functions passed as callbacks (`app.post('/login', loginHandler)`), event emitters, dependency injection by token, decorators like NestJS guards. In those cases, start from the handler itself with **Show Flow From Here**.
+- Static call analysis can't see calls that only happen at runtime, such as functions passed as callbacks (`app.post('/login', loginHandler)`) or emitters other than the NestJS ones above. In those cases, start from the handler itself with **Show Flow From Here**.
 - CLI providers take about 20–30 seconds per flow, because each call starts the CLI. APIs and VS Code models are faster.
 - Workspace symbol search needs the TypeScript server to have loaded the project. CodeFlow opens a file in the background if the first search finds nothing.
 
@@ -105,6 +118,9 @@ src/
   extension.ts          commands, status bar, sidebar, progress, error handling
   host/
     indexer.ts          import scan + tsconfig alias / monorepo resolution (plain Node)
+    nest.ts             NestJS decorators: routes, guards, handlers, strategies (plain Node)
+    nestFlow.ts         request pipelines, interface → implementation, event/queue links
+    codebaseIndex.ts    the index inside VS Code, kept current, with NestJS lookups
     overview.ts         one level of the codebase map (plain Node)
     explore.ts          map navigation: index upkeep, file/function levels, AI descriptions
     history.ts          the "Flows" sidebar

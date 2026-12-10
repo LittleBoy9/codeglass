@@ -5,93 +5,17 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { aliasNodes } from '../shared/narration';
-import { extractDocComment, offlineNarration } from '../shared/offline';
+import { extractDocComment } from '../shared/offline';
 import type { FlowEdge, FlowGraph, FlowNode } from '../shared/types';
-import { buildCallGraph, prepareAt, toLoc } from './callGraph';
-import { EXCLUDE_GLOB, indexFiles, indexOne, Resolver, SOURCE_GLOB, type FileInfo } from './indexer';
+import { prepareAt, toLoc } from './callGraph';
+import type { CodebaseIndex } from './codebaseIndex';
 import { LlmError, parseJsonObject, type Llm } from './llm';
 import { buildLevel, fileUri } from './overview';
-import { explainGraph, type Session } from './flow';
+import { explainGraph, flowAt, type Session } from './flow';
 
 const MAX_FILE_SYMBOLS = 80;
 const MAX_FILE_NEIGHBOURS = 8;
 const CONCURRENCY = 8;
-
-// ---------------------------------------------------------------------------
-// Index: built once on first use, then kept current from file-system events.
-
-export class CodebaseIndex implements vscode.Disposable {
-  private files?: Map<string, FileInfo>;
-  private resolver?: Resolver;
-  private building?: Promise<Map<string, FileInfo>>;
-  private readonly watcher: vscode.FileSystemWatcher;
-  /** Bumped on every change, so cached views know they're stale. */
-  version = 0;
-
-  constructor() {
-    this.watcher = vscode.workspace.createFileSystemWatcher(SOURCE_GLOB);
-    const update = async (uri: vscode.Uri, deleted = false) => {
-      if (!this.files || !this.resolver || /[\\/](node_modules|dist|build|out|\.next|\.git)[\\/]/.test(uri.fsPath)) return;
-      const p = uri.fsPath;
-      if (deleted) {
-        this.files.delete(p);
-        this.resolver.removeFile(p);
-      } else {
-        this.resolver.addFile(p);
-        const info = await indexOne(p, this.resolver);
-        if (info) this.files.set(p, info);
-      }
-      this.version++;
-    };
-    this.watcher.onDidChange((u) => update(u));
-    this.watcher.onDidCreate((u) => update(u));
-    this.watcher.onDidDelete((u) => update(u, true));
-  }
-
-  get(): Promise<Map<string, FileInfo>> {
-    if (this.files) return Promise.resolve(this.files);
-    this.building ??= Promise.resolve(
-      vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'CodeFlow: indexing imports' }, async (progress) => {
-        const uris = await vscode.workspace.findFiles(SOURCE_GLOB, EXCLUDE_GLOB, 60_000);
-        const paths = uris.filter((u) => u.scheme === 'file').map((u) => u.fsPath);
-        const packages = await findWorkspacePackages();
-        this.resolver = new Resolver(new Set(paths), packages);
-        const files = await indexFiles(paths, packages, {
-          resolver: this.resolver,
-          onProgress: (done) => progress.report({ message: `${done}/${paths.length} files` }),
-        });
-        this.files = files;
-        this.version++;
-        return files;
-      }),
-    ).catch((err) => {
-      this.building = undefined;
-      throw err;
-    });
-    return this.building;
-  }
-
-  dispose() {
-    this.watcher.dispose();
-  }
-}
-
-/** Monorepo packages: name → directory, so `import "@acme/core"` points inside the workspace. */
-async function findWorkspacePackages(): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
-  const uris = await vscode.workspace.findFiles('**/package.json', '**/node_modules/**', 2000);
-  await Promise.all(
-    uris.map(async (u) => {
-      try {
-        const json = JSON.parse(await fs.promises.readFile(u.fsPath, 'utf8')) as { name?: string };
-        if (json.name) out.set(json.name, path.dirname(u.fsPath));
-      } catch {
-        // not JSON
-      }
-    }),
-  );
-  return out;
-}
 
 // ---------------------------------------------------------------------------
 // Navigation
@@ -113,10 +37,11 @@ export class Navigator {
   /** Build the structural view for a target (no AI). Single-part folders are skipped through. */
   async view(target: Target, s: Session): Promise<FlowGraph> {
     this.enrich?.cancel();
+    s = { ...s, index: this.index };
     let graph = await this.build(target, s);
     // "server" containing only "src/modules": go straight in, the breadcrumb still shows the path.
     for (let i = 0; i < 4; i++) {
-      const only = graph.nodes.filter((n) => !n.external);
+      const only = graph.nodes.filter((n) => !n.external && n.kind !== 'routes');
       if (graph.view !== 'overview' || only.length !== 1 || !only[0].drill?.startsWith('folder:')) break;
       target = only[0].drill;
       graph = await this.build(target, s);
@@ -165,10 +90,84 @@ export class Navigator {
       graph = await this.fileView(target.slice('file:'.length), s);
     } else if (target.startsWith('fn:')) {
       graph = await functionView(target.slice('fn:'.length), s);
+    } else if (target.startsWith('routes:')) {
+      graph = await this.routesView(target.slice('routes:'.length).split('|'));
+    } else if (target.startsWith('controller:')) {
+      graph = await this.controllerView(target.slice('controller:'.length));
     } else {
       throw new Error(`Unknown view: ${target}`);
     }
     return { ...graph, viewId: target, crumbs: crumbsFor(target, graph) };
+  }
+
+  /** NestJS controllers in an area, each with its routes. */
+  private async routesView(scope: string[]): Promise<FlowGraph> {
+    const controllers = await this.index.controllers(scope);
+    const routes = await this.index.routes(scope);
+    const nodes: FlowNode[] = controllers.map(({ controller, file }) => {
+      const mine = routes.filter((r) => r.file === file && r.route.className === controller.className);
+      const loc = { uri: fileUri(file), startLine: controller.line, startChar: controller.char, endLine: controller.line, endChar: controller.char };
+      const common = commonPrefix(mine.map((r) => r.fullPath));
+      return {
+        id: `${file}#${controller.className}`,
+        name: controller.className,
+        kind: 'controller',
+        file: vscode.workspace.asRelativePath(file, false),
+        loc,
+        body: loc,
+        drill: `controller:${file}#${controller.className}`,
+        meta: `${mine.length} route${mine.length === 1 ? '' : 's'}${common ? ` · ${common}` : ''}`,
+        explanation: mine.slice(0, 6).map((r) => `${r.route.verb} ${r.fullPath}`).join(', ') + (mine.length > 6 ? '…' : ''),
+      };
+    });
+    return {
+      title: 'API routes',
+      summary: `${routes.length} HTTP routes in ${controllers.length} controllers. Click a controller to see its routes, then a route to see everything that runs for it: guards, interceptors, pipes, the handler and what it calls.`,
+      nodes,
+      edges: [],
+      roots: [],
+      truncated: false,
+      narrated: false,
+      view: 'overview',
+    };
+  }
+
+  /** One controller's routes. Clicking a route opens its full request flow. */
+  private async controllerView(ref: string): Promise<FlowGraph> {
+    const hash = ref.lastIndexOf('#');
+    const file = ref.slice(0, hash);
+    const className = ref.slice(hash + 1);
+    const routes = (await this.index.routes()).filter((r) => r.file === file && r.route.className === className);
+    const nodes: FlowNode[] = routes.map((r) => {
+      const loc = { uri: fileUri(file), startLine: r.route.line, startChar: r.route.char, endLine: r.route.line, endChar: r.route.char };
+      const extras = [
+        r.route.guards.length ? `Guards: ${r.route.guards.join(', ')}` : '',
+        r.route.interceptors.length ? `Interceptors: ${r.route.interceptors.join(', ')}` : '',
+        r.route.pipes.length ? `Pipes: ${r.route.pipes.join(', ')}` : '',
+      ].filter(Boolean);
+      return {
+        id: `${file}#${r.route.line}`,
+        name: `${r.route.verb} ${r.fullPath}`,
+        kind: 'route',
+        file: vscode.workspace.asRelativePath(file, false),
+        loc,
+        body: loc,
+        drill: `fn:${fileUri(file)}#${r.route.line}:${r.route.char}`,
+        meta: `${className}.${r.route.method}`,
+        badge: r.route.guards.length ? `guarded` : undefined,
+        explanation: extras.join(' · ') || undefined,
+      };
+    });
+    return {
+      title: className,
+      summary: `${routes.length} route${routes.length === 1 ? '' : 's'}. Click one to see its request flow.`,
+      nodes,
+      edges: [],
+      roots: [],
+      truncated: false,
+      narrated: false,
+      view: 'overview',
+    };
   }
 
   /** Functions in one file and the calls between them, plus the files it calls into. */
@@ -286,23 +285,31 @@ export class Navigator {
   }
 }
 
-/** A function's call flow, offline first (the AI narration comes later). */
+/** A function's call flow (a route's whole request pipeline), offline first; the AI narration comes later. */
 async function functionView(ref: string, s: Session): Promise<FlowGraph> {
   const m = /^(.*)#(\d+):(\d+)$/.exec(ref);
   if (!m) throw new Error(`Bad function reference: ${ref}`);
   const uri = vscode.Uri.parse(m[1]);
-  const roots = await prepareAt(uri, new vscode.Position(Number(m[2]), Number(m[3])));
-  if (!roots.length) throw new Error('The language server could not find this function.');
-  s.report(`Following calls from ${roots[0].name}…`);
-  const c = vscode.workspace.getConfiguration('codeflow');
-  const graph = await buildCallGraph(roots, { maxDepth: c.get('maxDepth', 4), maxNodes: c.get('maxNodes', 60) }, s.token);
-  const offline = (await explainGraph(graph, `What happens when ${roots[0].name} runs?`, { ...s, llm: undefined }, { offlineFallback: true }))!;
-  return { ...offline, title: roots[0].name, view: 'flow' };
+  const graph = await flowAt(uri, new vscode.Position(Number(m[2]), Number(m[3])), s);
+  if (!graph) throw new Error('The language server could not find this function.');
+  const offline = (await explainGraph(graph, `What happens when ${graph.title} runs?`, { ...s, llm: undefined }, { offlineFallback: true }))!;
+  return { ...offline, title: graph.title, view: 'flow' };
 }
 
 /** Breadcrumbs: Codebase › server › src › auth › auth.service.ts › login */
 function crumbsFor(target: Target, graph: FlowGraph): { label: string; target: string }[] {
   const crumbs = [{ label: vscode.workspace.name ?? 'Codebase', target: 'root' }];
+  if (target.startsWith('routes:')) {
+    const dirs = target.slice('routes:'.length).split('|');
+    const base = dirs.length === 1 ? crumbsFor(`folder:${dirs[0]}`, graph) : crumbs;
+    return [...base, { label: 'API routes', target }];
+  }
+  if (target.startsWith('controller:')) {
+    const file = target.slice('controller:'.length, target.lastIndexOf('#'));
+    const root = roots().find((d) => file.startsWith(d + path.sep));
+    const routesTarget = `routes:${root ?? path.dirname(file)}`;
+    return [...crumbsFor(routesTarget, graph), { label: graph.title, target }];
+  }
   let abs: string | undefined;
   if (target.startsWith('folder:') || target.startsWith('file:')) abs = target.slice(target.indexOf(':') + 1);
   else if (target.startsWith('fn:')) abs = vscode.Uri.parse(target.slice(3).replace(/#\d+:\d+$/, '')).fsPath;
@@ -321,6 +328,17 @@ function crumbsFor(target: Target, graph: FlowGraph): { label: string; target: s
   }
   if (target.startsWith('fn:')) crumbs.push({ label: graph.title, target });
   return crumbs;
+}
+
+function commonPrefix(paths: string[]): string {
+  if (!paths.length) return '';
+  const parts = paths.map((p) => p.split('/'));
+  const out: string[] = [];
+  for (let i = 0; i < parts[0].length; i++) {
+    if (parts.every((p) => p[i] === parts[0][i] && !p[i]?.startsWith(':'))) out.push(parts[0][i]);
+    else break;
+  }
+  return out.join('/') || '';
 }
 
 const sameNodes = (a: FlowGraph, b: FlowGraph) => a.nodes.length === b.nodes.length && a.nodes.every((n, i) => n.id === b.nodes[i].id);

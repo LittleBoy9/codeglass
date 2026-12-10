@@ -212,14 +212,16 @@ function drawNode(n: FlowNode, lay: Layout): SVGGElement {
   const tip = s('title');
   if (n.meta !== undefined) {
     // Codebase map: name on top, AI role (or size) below.
-    const icon = n.kind === 'folder' ? '▸ ' : n.kind === 'group' ? '⋯ ' : '';
+    const icon = n.kind === 'folder' ? '▸ ' : n.kind === 'group' ? '⋯ ' : n.kind === 'routes' ? '⇄ ' : n.kind === 'controller' ? '◆ ' : '';
     title.textContent = clip(icon + n.name, 28);
     sub.textContent = clip(n.title ?? n.meta ?? '', 40);
     tip.textContent = [n.file, n.title, n.explanation, n.meta, n.drill ? 'Click to go inside · Cmd/Ctrl+click to open' : ''].filter(Boolean).join('\n\n');
   } else {
     title.textContent = clip(n.title ?? n.name, n.step !== undefined ? 26 : 30);
-    sub.textContent = clip(n.title ? `${n.name} · ${n.file}:${n.loc.startLine + 1}` : `${n.file}:${n.loc.startLine + 1}`, 38);
-    tip.textContent = [n.title ?? n.name, n.explanation, `${n.file}:${n.loc.startLine + 1}`, n.drill ? 'Click to go inside · Cmd/Ctrl+click to open the code' : ''].filter(Boolean).join('\n\n');
+    // Role first ("Guard", "POST /api/auth/login", "Event listener"), then where it lives.
+    sub.textContent = clip([n.badge, n.title ? n.name : undefined, n.external && n.file === '(library)' ? 'library' : `${n.file.split('/').pop()}:${n.loc.startLine + 1}`].filter(Boolean).join(' · '), 40);
+    tip.textContent = [n.badge, n.title ?? n.name, n.explanation, `${n.file}:${n.loc.startLine + 1}`, n.drill ? 'Click to go inside · Cmd/Ctrl+click to open the code' : ''].filter(Boolean).join('\n\n');
+    if (n.badge) g.classList.add('has-badge');
   }
   g.append(title, sub, tip);
   if (n.drill) {
@@ -260,16 +262,37 @@ function drawEdge(e: FlowEdge, lay: Layout): SVGGElement | undefined {
     d = `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`;
   }
 
-  const g = s('g', { class: `edge${e.indirect ? ' indirect' : ''}` });
+  const g = s('g', { class: `edge kind-${e.kind ?? 'call'}${e.indirect ? ' indirect' : ''}` });
   const line = s('path', { class: 'line', d, 'marker-end': 'url(#arrow)' });
   // Thicker arrow = more imports/calls behind it.
   if (e.weight && e.weight > 1) line.style.setProperty('stroke-width', String(Math.min(6, 1.4 + Math.log2(e.weight))));
   g.append(s('path', { class: 'hit', d }), line);
+  // Event / job / message names written on the arrow.
+  if (e.label && e.kind !== 'pipeline' && e.kind !== 'implementation') {
+    const ax = a.x + NODE_W / 2, ay = a.y + NODE_H, bx = b.x + NODE_W / 2, by = b.y;
+    const text = s('text', { class: 'edge-label', x: (ax + bx) / 2, y: (ay + by) / 2 + 4, 'text-anchor': 'middle' });
+    text.textContent = clip(e.label, 30);
+    g.append(text);
+  }
   const tip = s('title');
   const what = graph && isMap(graph) ? (graph.crumbs?.at(-1)?.target.startsWith('file:') ? 'call' : 'import') : 'call';
-  tip.textContent = e.callSites.length
-    ? `${e.weight && e.weight > 1 ? `${e.weight} ${what}s. ` : ''}Click to open the first ${what} (line ${e.callSites[0].startLine + 1})`
-    : 'Calls this indirectly, through helpers that were hidden';
+  const kindText: Record<string, string> = {
+    pipeline: 'Runs before the next step (NestJS request pipeline: guards → interceptors → pipes → handler)',
+    implementation: 'Interface method → the class that implements it (dependency injection by interface or token)',
+    event: `Emits ${e.label ?? 'an event'}; a listener handles it`,
+    queue: `Queues ${e.label ?? 'a job'}; a worker processes it later`,
+    message: `Sends ${e.label ?? 'a message'} to a handler`,
+  };
+  tip.textContent = [
+    e.kind ? kindText[e.kind] : '',
+    e.callSites.length
+      ? `${e.weight && e.weight > 1 ? `${e.weight} ${what}s. ` : ''}Click to open ${e.kind === 'event' || e.kind === 'queue' || e.kind === 'message' ? 'where it is sent' : `the first ${what}`} (line ${e.callSites[0].startLine + 1})`
+      : e.kind
+        ? ''
+        : 'Calls this indirectly, through helpers that were hidden',
+  ]
+    .filter(Boolean)
+    .join('\n');
   g.append(tip);
   if (e.callSites.length) {
     g.addEventListener('click', (ev) => {
@@ -295,6 +318,7 @@ function renderSidebar(g: FlowGraph, byId: Map<string, FlowNode>): HTMLElement {
       'li',
       { class: n.external ? 'external' : '' },
       h('div', { class: 'step-head' }, n.step !== undefined ? h('span', { class: 'num', text: String(n.step) }) : null, h('strong', { text: n.title ?? n.name })),
+      n.badge ? h('span', { class: 'tag', text: n.badge }) : null,
       n.explanation ? h('p', { text: n.explanation }) : null,
       h('code', { text: `${n.title ? `${n.name} · ` : ''}${n.file}:${n.loc.startLine + 1}` }),
     );

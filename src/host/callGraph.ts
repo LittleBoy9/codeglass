@@ -5,7 +5,20 @@ import type { FlowEdge, FlowGraph, FlowNode, Loc } from '../shared/types';
 export interface BuildOptions {
   maxDepth: number;
   maxNodes: number;
+  /** Extra links the call hierarchy can't see (interface implementations, events, queues). */
+  links?: LinkFinder;
 }
+
+export interface ExtraLink {
+  to: vscode.CallHierarchyItem;
+  kind: NonNullable<FlowEdge['kind']>;
+  label?: string;
+  site?: Loc;
+  /** Role tag for the target node, e.g. "Event handler". */
+  badge?: string;
+}
+
+export type LinkFinder = (item: vscode.CallHierarchyItem, token: vscode.CancellationToken) => Promise<ExtraLink[]>;
 
 /** Parallel language-server requests per level. Keeps tsserver responsive. */
 const CONCURRENCY = 8;
@@ -128,33 +141,37 @@ export async function buildCallGraph(
       );
       if (token.isCancellationRequested) break;
 
+      const extras = opts.links
+        ? await Promise.all(batch.map((item) => opts.links!(item, token).catch(() => [] as ExtraLink[])))
+        : batch.map(() => [] as ExtraLink[]);
+      if (token.isCancellationRequested) break;
+
+      const addTarget = (from: vscode.CallHierarchyItem, to: vscode.CallHierarchyItem, edge: Omit<FlowEdge, 'from' | 'to'>, badge?: string) => {
+        const fromId = itemId(from);
+        const toId = itemId(to);
+        if (toId === fromId) return;
+        if (!nodes.has(toId)) {
+          if (nodes.size >= opts.maxNodes) {
+            truncated = true;
+            return;
+          }
+          const n = toNode(to);
+          if (badge) n.badge = badge;
+          nodes.set(toId, n);
+          if (!n.external) next.push(to);
+        }
+        const key = `${fromId}->${toId}`;
+        if (!edges.has(key)) edges.set(key, { from: fromId, to: toId, ...edge });
+      };
+
       batch.forEach((item, b) => {
-        const fromId = itemId(item);
         // Order children by where they are called, so the graph reads like the code.
         const calls = results[b]
           .filter((c) => !isNoise(c.to.uri))
           .sort((a, z) => (a.fromRanges[0]?.start.line ?? 0) - (z.fromRanges[0]?.start.line ?? 0));
-
-        for (const call of calls) {
-          const toId = itemId(call.to);
-          if (toId === fromId) continue;
-          if (!nodes.has(toId)) {
-            if (nodes.size >= opts.maxNodes) {
-              truncated = true;
-              continue;
-            }
-            const n = toNode(call.to);
-            nodes.set(toId, n);
-            if (!n.external) next.push(call.to);
-          }
-          const key = `${fromId}->${toId}`;
-          if (!edges.has(key)) {
-            edges.set(key, {
-              from: fromId,
-              to: toId,
-              callSites: call.fromRanges.map((r) => toLoc(item.uri, r)),
-            });
-          }
+        for (const call of calls) addTarget(item, call.to, { callSites: call.fromRanges.map((r) => toLoc(item.uri, r)) });
+        for (const link of extras[b]) {
+          addTarget(item, link.to, { callSites: link.site ? [link.site] : [], kind: link.kind, label: link.label }, link.badge);
         }
       });
     }

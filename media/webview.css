@@ -211,3 +211,20 @@ aside h2 {
   color: var(--vscode-textLink-foreground); font: inherit; font-size: 0.85em; cursor: pointer;
 }
 .steps .step-head .link:hover { text-decoration: underline; }
+
+/* NestJS: link kinds and roles */
+.edge.kind-pipeline .line { stroke: var(--accent); opacity: 0.9; stroke-width: 2; }
+.edge.kind-implementation .line { stroke-dasharray: 6 3; }
+.edge.kind-event .line,
+.edge.kind-message .line { stroke: var(--vscode-charts-purple, #b180d7); stroke-dasharray: 2 4; opacity: 0.9; }
+.edge.kind-queue .line { stroke: var(--vscode-charts-orange, #d18616); stroke-dasharray: 2 4; opacity: 0.9; }
+.edge-label {
+  font-size: 10px; fill: var(--fg);
+  paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round;
+  font-family: var(--vscode-editor-font-family, monospace);
+  pointer-events: none;
+}
+.steps .tag {
+  display: block; width: fit-content; margin: 3px 0 2px 28px; padding: 0 6px; border-radius: 8px;
+  font-size: 0.8em; border: 1px solid var(--border); color: var(--muted);
+}
