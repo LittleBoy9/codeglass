@@ -1,4 +1,4 @@
-# CodeFlow
+# CodeGlass
 
 VS Code extension that explains how a TypeScript/JavaScript codebase works: a zoomable **codebase map** (workspace → folders → files → functions → flow) and step-by-step **flow diagrams** for features ("how does login work?"), every box linked to code. NestJS-aware. AI is optional: Claude Code / Codex / OpenCode / Gemini CLIs, VS Code chat models (Copilot), Anthropic API, OpenAI-compatible APIs, Ollama, custom command, or offline.
 
@@ -10,8 +10,8 @@ User-facing docs: `README.md`. Layout and contributor workflow: `CONTRIBUTING.md
 npm run build        # esbuild → dist/extension.js (Node, cjs) + dist/webview.js (browser, iife)
 npm run typecheck    # host tsconfig + src/webview/tsconfig.json
 npm test             # node:test on test/*.test.ts via Node's built-in TS stripping
-CODEFLOW_LIVE=1 npm test   # + one real Claude Code CLI round trip
-npm run package      # production build + vsce → codeflow-<version>.vsix
+CODEGLASS_LIVE=1 npm test   # + one real Claude Code CLI round trip
+npm run package      # production build + vsce → codeglass-<version>.vsix
 ```
 
 Always run `npm run typecheck && npm test` after changes, and `npm run build` before any manual or e2e check.
@@ -23,7 +23,7 @@ Always run `npm run typecheck && npm test` after changes, and `npm run build` be
 - Map: `codebaseIndex.ts` (one-time regex import scan via `indexer.ts`, kept current by a file watcher) → `overview.ts` builds one level → `explore.ts` adds file/function/routes/controller levels, breadcrumbs, and AI descriptions in the background (`enrichInBackground`).
 - Drill targets are strings: `root`, `folder:<abs>`, `file:<abs>`, `fn:<uri>#<line>:<char>`, `routes:<abs>|<abs>`, `controller:<file>#<Class>`.
 - Webview (`src/webview/main.ts`) is vanilla TS + SVG; it talks to the host only through the message types in `src/shared/types.ts`.
-- AI providers live in `src/host/llm/`. `resolveLlm()` shows the picker on first use (`codeflow.provider = auto`) and writes the choice to user settings.
+- AI providers live in `src/host/llm/`. `resolveLlm()` shows the picker on first use (`codeglass.provider = auto`) and writes the choice to user settings.
 
 ## Rules that aren't obvious from the code
 
@@ -50,10 +50,10 @@ Unit tests don't cover the language-server parts. For those, run the extension i
 ## Releasing
 
 1. Bump `version` in `package.json` and add a `CHANGELOG.md` entry.
-2. `npm run package`, then `code --install-extension codeflow-<version>.vsix --force` to update the local install.
+2. `npm run package`, then `code --install-extension codeglass-<version>.vsix --force` to update the local install.
 3. Commit and push. Do not publish to the Marketplace (`vsce publish`) unless the user asks.
 
 ## Accounts and privacy
 
-- Personal project: GitHub account `LittleBoy9` (run gh as `GH_TOKEN=$(gh auth token --user LittleBoy9) gh …`; don't switch the active account), Marketplace publisher `sounak001`. The repo `LittleBoy9/codeflow` is private.
-- The user also runs CodeFlow on work codebases outside this repo. Don't read, test against, or send code from other projects anywhere without asking; use `sample/` and `sample-nest/` for testing.
+- Personal project: GitHub account `LittleBoy9` (run gh as `GH_TOKEN=$(gh auth token --user LittleBoy9) gh …`; don't switch the active account), Marketplace publisher `sounak001`. The repo `LittleBoy9/codeglass` is public: never commit secrets, personal details or anything from other projects.
+- The user also runs CodeGlass on work codebases outside this repo. Don't read, test against, or send code from other projects anywhere without asking; use `sample/` and `sample-nest/` for testing.

@@ -25,7 +25,7 @@ export interface CliSpec {
   build(prompt: string, model: string | undefined): CliInvocation;
 }
 
-const tmpFile = (name: string) => path.join(os.tmpdir(), `codeflow-${process.pid}-${Date.now()}-${name}`);
+const tmpFile = (name: string) => path.join(os.tmpdir(), `codeglass-${process.pid}-${Date.now()}-${name}`);
 
 export const CLI_SPECS: Record<CliSpec['id'], CliSpec> = {
   'claude-code': {

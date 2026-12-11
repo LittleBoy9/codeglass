@@ -53,7 +53,7 @@ export class CodebaseIndex implements vscode.Disposable {
   get(): Promise<Map<string, FileInfo>> {
     if (this.files) return Promise.resolve(this.files);
     this.building ??= Promise.resolve(
-      vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'CodeFlow: indexing imports' }, async (progress) => {
+      vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'CodeGlass: indexing imports' }, async (progress) => {
         const uris = await vscode.workspace.findFiles(SOURCE_GLOB, EXCLUDE_GLOB, 60_000);
         const paths = uris.filter((u) => u.scheme === 'file').map((u) => u.fsPath);
         const packages = await findWorkspacePackages();

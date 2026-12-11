@@ -1,6 +1,11 @@
 # Changelog
 
-All notable changes to CodeFlow are listed here.
+All notable changes to CodeGlass are listed here.
+
+## 0.4.0 (2026-12-11)
+
+- Renamed from CodeFlow to **CodeGlass**, because the Marketplace already has many extensions called CodeFlow. The extension id is now `sounak001.codeglass`, commands are `CodeGlass: …`, and settings are `codeglass.*`.
+- Added an icon, a Marketplace listing and an FAQ.
 
 ## 0.3.0 (2026-12-10)
 
@@ -19,7 +24,7 @@ Codebase map and sidebar.
 - **Codebase map:** an overview of the whole workspace that you can click into, going from folders to files to functions to step-by-step flows, with breadcrumbs back out.
 - **Built for large repos:** a one-time import scan (about 1 second per 20,000 files) and levels built on demand, with at most 40 parts and the 120 strongest connections each.
 - **AI descriptions:** with an AI provider chosen, each part's description fills in in the background.
-- **CodeFlow sidebar:** an activity bar icon with recent flows. Expand a flow to see its steps.
+- **CodeGlass sidebar:** an activity bar icon with recent flows. Expand a flow to see its steps.
 - **Fix:** imports were attributed to the line before the import statement.
 
 ## 0.1.0 (2026-12-10)

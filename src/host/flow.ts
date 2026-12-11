@@ -24,7 +24,7 @@ export interface Session {
 }
 
 export function buildOptions(s: Pick<Session, 'index'>): BuildOptions {
-  const c = vscode.workspace.getConfiguration('codeflow');
+  const c = vscode.workspace.getConfiguration('codeglass');
   return { maxDepth: c.get('maxDepth', 5), maxNodes: c.get('maxNodes', 60), links: linkFinder(s.index) };
 }
 
@@ -52,7 +52,7 @@ async function askJson<T>(s: Session, prompt: string): Promise<T | undefined> {
   } catch (err) {
     if (s.token.isCancellationRequested) return undefined;
     addNote(s, err instanceof LlmError ? err.message : `${s.llm.label} failed: ${String(err)}`);
-    if (!(err instanceof LlmError)) console.error('[CodeFlow]', err);
+    if (!(err instanceof LlmError)) console.error('[CodeGlass]', err);
     return undefined;
   }
 }

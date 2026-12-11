@@ -66,7 +66,7 @@ export class Navigator {
       try {
         result = graph.view === 'overview' ? await describeLevel(graph, s) : await explainGraph(graph, graph.title, s, { offlineFallback: false });
       } catch (err) {
-        console.error('[CodeFlow]', err);
+        console.error('[CodeGlass]', err);
       }
       if (cts.token.isCancellationRequested || this.current !== target) return;
       const final: FlowGraph = result ? { ...result, viewId: target, crumbs: graph.crumbs, pending: undefined } : { ...graph, notes: s.notes, pending: undefined };

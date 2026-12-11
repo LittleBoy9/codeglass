@@ -3,7 +3,7 @@ import type { FlowGraph, FlowNode, Loc } from '../shared/types';
 
 /** Flows kept per workspace. Graphs are small (tens of KB), so a handful is cheap. */
 const MAX_FLOWS = 15;
-const STATE_KEY = 'codeflow.history';
+const STATE_KEY = 'codeglass.history';
 
 export interface FlowEntry {
   id: string;
@@ -68,8 +68,8 @@ export class FlowHistory implements vscode.TreeDataProvider<Item> {
       t.tooltip = new vscode.MarkdownString(
         [`**${g.title}**`, g.summary, `${g.nodes.length} functions · ${new Date(entry.createdAt).toLocaleString()}`].filter(Boolean).join('\n\n'),
       );
-      t.contextValue = 'codeflow.flow';
-      t.command = { command: 'codeflow.openFlow', title: 'Open Flow', arguments: [entry.id] };
+      t.contextValue = 'codeglass.flow';
+      t.command = { command: 'codeglass.openFlow', title: 'Open Flow', arguments: [entry.id] };
       return t;
     }
 
@@ -80,7 +80,7 @@ export class FlowHistory implements vscode.TreeDataProvider<Item> {
     t.iconPath = new vscode.ThemeIcon(node.external ? 'library' : node.kind === 'method' ? 'symbol-method' : 'symbol-function');
     t.description = `${node.file.split('/').pop()}:${node.loc.startLine + 1}`;
     t.tooltip = new vscode.MarkdownString([`\`${node.name}\` · ${node.file}:${node.loc.startLine + 1}`, node.explanation].filter(Boolean).join('\n\n'));
-    t.command = { command: 'codeflow.reveal', title: 'Go to Code', arguments: [node.loc] };
+    t.command = { command: 'codeglass.reveal', title: 'Go to Code', arguments: [node.loc] };
     return t;
   }
 }

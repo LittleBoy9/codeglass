@@ -2,7 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import * as vscode from 'vscode';
 import { CliError, runCli, type CliInvocation } from './cliRunner';
 
-/** A language model CodeFlow can ask questions. */
+/** A language model CodeGlass can ask questions. */
 export interface Llm {
   /** Shown in the UI, e.g. "Claude Code CLI" or "Anthropic API (claude-opus-5-5)". */
   readonly label: string;
@@ -41,7 +41,7 @@ export class VscodeLmProvider implements Llm {
     try {
       const response = await this.model.sendRequest(
         [vscode.LanguageModelChatMessage.User(prompt)],
-        { justification: 'CodeFlow uses a language model to find and explain the code flow you asked about.' },
+        { justification: 'CodeGlass uses a language model to find and explain the code flow you asked about.' },
         token,
       );
       let text = '';
@@ -123,11 +123,11 @@ export class AnthropicProvider implements Llm {
       return text;
     } catch (err) {
       if (err instanceof AnthropicSdk.AuthenticationError) {
-        throw new LlmError('Anthropic API key is missing or invalid. Run "CodeFlow: Set API Key…".');
+        throw new LlmError('Anthropic API key is missing or invalid. Run "CodeGlass: Set API Key…".');
       } else if (err instanceof AnthropicSdk.PermissionDeniedError) {
         throw new LlmError(`Your Anthropic API key cannot use ${this.model}.`);
       } else if (err instanceof AnthropicSdk.NotFoundError) {
-        throw new LlmError(`Unknown Anthropic model "${this.model}". Check the codeflow.model setting.`);
+        throw new LlmError(`Unknown Anthropic model "${this.model}". Check the codeglass.model setting.`);
       } else if (err instanceof AnthropicSdk.RateLimitError) {
         throw new LlmError('Anthropic API rate limit reached. Try again in a moment.');
       } else if (err instanceof AnthropicSdk.APIConnectionError) {

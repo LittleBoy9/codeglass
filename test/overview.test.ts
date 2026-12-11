@@ -7,7 +7,7 @@ import { indexFiles, parseJsonc, parseSource } from '../src/host/indexer.ts';
 import { buildLevel } from '../src/host/overview.ts';
 
 function makeRepo(files: Record<string, string>): string {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codeflow-test-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codeglass-test-'));
   for (const [rel, text] of Object.entries(files)) {
     const p = path.join(root, rel);
     fs.mkdirSync(path.dirname(p), { recursive: true });

@@ -29,8 +29,8 @@ test('runCli can be cancelled', async () => {
   await assert.rejects(p, /cancelled/);
 });
 
-// Real Claude Code CLI round trip. Skipped unless CODEFLOW_LIVE=1 (it uses your Claude login).
-test('Claude Code CLI answers a JSON prompt', { skip: process.env.CODEFLOW_LIVE !== '1' }, async () => {
+// Real Claude Code CLI round trip. Skipped unless CODEGLASS_LIVE=1 (it uses your Claude login).
+test('Claude Code CLI answers a JSON prompt', { skip: process.env.CODEGLASS_LIVE !== '1' }, async () => {
   const exe = findExecutable('claude');
   assert.ok(exe, 'claude not found');
   const out = await runCli(exe, CLI_SPECS['claude-code'].build('Reply with ONLY this JSON: {"ok": true}', undefined), {

@@ -26,9 +26,9 @@ export type ProviderId =
   | 'openai'
   | 'ollama';
 
-const SECRET = { anthropic: 'codeflow.apiKey.anthropic', openai: 'codeflow.apiKey.openai' } as const;
+const SECRET = { anthropic: 'codeglass.apiKey.anthropic', openai: 'codeglass.apiKey.openai' } as const;
 
-const config = () => vscode.workspace.getConfiguration('codeflow');
+const config = () => vscode.workspace.getConfiguration('codeglass');
 const timeoutMs = () => Math.max(10, config().get<number>('timeoutSeconds', 180)) * 1000;
 
 export function currentProvider(): ProviderId {
@@ -86,8 +86,8 @@ export async function resolveLlm(context: vscode.ExtensionContext): Promise<Reso
       if (!chosen) {
         return {
           note: all.length
-            ? `VS Code chat model "${model}" is not available. Run "CodeFlow: Choose AI Provider…".`
-            : 'No VS Code chat models are installed (e.g. GitHub Copilot Chat). Run "CodeFlow: Choose AI Provider…".',
+            ? `VS Code chat model "${model}" is not available. Run "CodeGlass: Choose AI Provider…".`
+            : 'No VS Code chat models are installed (e.g. GitHub Copilot Chat). Run "CodeGlass: Choose AI Provider…".',
         };
       }
       return { llm: new VscodeLmProvider(chosen) };
@@ -99,14 +99,14 @@ export async function resolveLlm(context: vscode.ExtensionContext): Promise<Reso
     case 'gemini': {
       const spec = CLI_SPECS[provider];
       const exe = findExecutable(spec.bin, cliPath);
-      if (!exe) return { note: `${spec.label} ("${spec.bin}") was not found. Install it, or set codeflow.cliPath.` };
+      if (!exe) return { note: `${spec.label} ("${spec.bin}") was not found. Install it, or set codeglass.cliPath.` };
       const label = model ? `${spec.label} (${model})` : spec.label;
       return { llm: new CliProvider(label, exe, (prompt) => spec.build(prompt, model), timeoutMs()) };
     }
 
     case 'custom': {
       const command = config().get<string[]>('customCommand', []);
-      if (!command.length) return { note: 'Set codeflow.customCommand, or run "CodeFlow: Choose AI Provider…".' };
+      if (!command.length) return { note: 'Set codeglass.customCommand, or run "CodeGlass: Choose AI Provider…".' };
       const exe = findExecutable(command[0]) ?? command[0];
       return {
         llm: new CliProvider(`Custom: ${command[0]}`, exe, (prompt) => buildCustom([exe, ...command.slice(1)], prompt).invocation, timeoutMs()),
@@ -120,7 +120,7 @@ export async function resolveLlm(context: vscode.ExtensionContext): Promise<Reso
 
     case 'openai': {
       const baseUrl = config().get<string>('openaiBaseUrl', 'https://api.openai.com/v1');
-      if (!model) return { note: 'Set codeflow.model to the model name your OpenAI-compatible server expects.' };
+      if (!model) return { note: 'Set codeglass.model to the model name your OpenAI-compatible server expects.' };
       const key = await context.secrets.get(SECRET.openai);
       return { llm: new OpenAiCompatibleProvider(baseUrl, key, model, timeoutMs()) };
     }
@@ -202,7 +202,7 @@ export async function chooseProvider(context: vscode.ExtensionContext): Promise<
       .map(({ spec }) => ({
         label: `$(terminal) ${spec.label}`,
         description: 'not found on this machine',
-        detail: `Install "${spec.bin}" first, or set codeflow.cliPath to its location.`,
+        detail: `Install "${spec.bin}" first, or set codeglass.cliPath to its location.`,
         provider: spec.id,
       })),
     {
@@ -229,8 +229,8 @@ export async function chooseProvider(context: vscode.ExtensionContext): Promise<
   ];
 
   const pick = await vscode.window.showQuickPick(items, {
-    title: 'CodeFlow: which AI should explain your code?',
-    placeHolder: 'You can change this later with "CodeFlow: Choose AI Provider…"',
+    title: 'CodeGlass: which AI should explain your code?',
+    placeHolder: 'You can change this later with "CodeGlass: Choose AI Provider…"',
     matchOnDescription: true,
     matchOnDetail: true,
     ignoreFocusOut: true,
@@ -264,7 +264,7 @@ export async function chooseProvider(context: vscode.ExtensionContext): Promise<
   }
   if (provider === 'custom' && !config().get<string[]>('customCommand', []).length) {
     const line = await vscode.window.showInputBox({
-      title: 'CodeFlow: custom command',
+      title: 'CodeGlass: custom command',
       prompt: 'Command that reads a prompt and prints the answer. The prompt goes on stdin, or use {prompt} as an argument.',
       placeHolder: 'llm -m gpt-4o',
       ignoreFocusOut: true,
@@ -291,7 +291,7 @@ export async function setApiKey(
           { label: 'Anthropic API', value: 'anthropic' as const },
           { label: 'OpenAI-compatible API', value: 'openai' as const },
         ],
-        { title: 'CodeFlow: set an API key for…' },
+        { title: 'CodeGlass: set an API key for…' },
       )
     )?.value;
   if (!target) return false;

@@ -1,8 +1,8 @@
 {
-  "name": "codeflow",
-  "displayName": "CodeFlow: Codebase Map & Code Flow Visualizer",
+  "name": "codeglass",
+  "displayName": "CodeGlass: Codebase Map & Code Flow Visualizer",
   "description": "See how any TypeScript or JavaScript codebase works: a zoomable codebase map and step-by-step flow diagrams linked to the code. NestJS-aware. Works with Claude, Copilot, Ollama or offline.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "sounak001",
   "license": "MIT",
   "preview": true,
@@ -12,13 +12,13 @@
     "color": "#1e1b4b",
     "theme": "dark"
   },
-  "homepage": "https://github.com/LittleBoy9/codeflow#readme",
+  "homepage": "https://github.com/LittleBoy9/codeglass#readme",
   "bugs": {
-    "url": "https://github.com/LittleBoy9/codeflow/issues"
+    "url": "https://github.com/LittleBoy9/codeglass/issues"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/LittleBoy9/codeflow.git"
+    "url": "https://github.com/LittleBoy9/codeglass.git"
   },
   "engines": {
     "vscode": "^1.95.0"
@@ -56,141 +56,141 @@
   "contributes": {
     "commands": [
       {
-        "command": "codeflow.overview",
+        "command": "codeglass.overview",
         "title": "Show Codebase Map",
-        "category": "CodeFlow",
+        "category": "CodeGlass",
         "icon": "$(map)"
       },
       {
-        "command": "codeflow.explainFeature",
+        "command": "codeglass.explainFeature",
         "title": "Explain a Feature Flow…",
-        "category": "CodeFlow",
+        "category": "CodeGlass",
         "icon": "$(type-hierarchy)"
       },
       {
-        "command": "codeflow.flowFromHere",
+        "command": "codeglass.flowFromHere",
         "title": "Show Flow From Here",
-        "category": "CodeFlow"
+        "category": "CodeGlass"
       },
       {
-        "command": "codeflow.chooseProvider",
+        "command": "codeglass.chooseProvider",
         "title": "Choose AI Provider…",
-        "category": "CodeFlow",
+        "category": "CodeGlass",
         "icon": "$(settings-gear)"
       },
       {
-        "command": "codeflow.setApiKey",
+        "command": "codeglass.setApiKey",
         "title": "Set API Key…",
-        "category": "CodeFlow"
+        "category": "CodeGlass"
       },
       {
-        "command": "codeflow.clearHistory",
+        "command": "codeglass.clearHistory",
         "title": "Clear Flow History",
-        "category": "CodeFlow",
+        "category": "CodeGlass",
         "icon": "$(clear-all)"
       },
       {
-        "command": "codeflow.removeFlow",
+        "command": "codeglass.removeFlow",
         "title": "Remove",
-        "category": "CodeFlow",
+        "category": "CodeGlass",
         "icon": "$(close)"
       },
       {
-        "command": "codeflow.openFlow",
+        "command": "codeglass.openFlow",
         "title": "Open Flow",
-        "category": "CodeFlow"
+        "category": "CodeGlass"
       },
       {
-        "command": "codeflow.reveal",
+        "command": "codeglass.reveal",
         "title": "Go to Code",
-        "category": "CodeFlow"
+        "category": "CodeGlass"
       },
       {
-        "command": "codeflow.overviewHere",
+        "command": "codeglass.overviewHere",
         "title": "Show in Codebase Map",
-        "category": "CodeFlow",
+        "category": "CodeGlass",
         "icon": "$(map)"
       },
       {
-        "command": "codeflow.menu",
+        "command": "codeglass.menu",
         "title": "Open Menu",
-        "category": "CodeFlow"
+        "category": "CodeGlass"
       }
     ],
     "menus": {
       "editor/context": [
         {
-          "command": "codeflow.flowFromHere",
+          "command": "codeglass.flowFromHere",
           "when": "editorLangId =~ /^(typescript|javascript)(react)?$/",
           "group": "navigation@100"
         }
       ],
       "editor/title": [
         {
-          "command": "codeflow.overviewHere",
+          "command": "codeglass.overviewHere",
           "when": "editorLangId =~ /^(typescript|javascript)(react)?$/",
           "group": "navigation@100"
         }
       ],
       "view/title": [
         {
-          "command": "codeflow.overview",
-          "when": "view == codeflow.flows",
+          "command": "codeglass.overview",
+          "when": "view == codeglass.flows",
           "group": "navigation@0"
         },
         {
-          "command": "codeflow.explainFeature",
-          "when": "view == codeflow.flows",
+          "command": "codeglass.explainFeature",
+          "when": "view == codeglass.flows",
           "group": "navigation@1"
         },
         {
-          "command": "codeflow.chooseProvider",
-          "when": "view == codeflow.flows",
+          "command": "codeglass.chooseProvider",
+          "when": "view == codeglass.flows",
           "group": "navigation@2"
         },
         {
-          "command": "codeflow.clearHistory",
-          "when": "view == codeflow.flows",
+          "command": "codeglass.clearHistory",
+          "when": "view == codeglass.flows",
           "group": "navigation@3"
         }
       ],
       "view/item/context": [
         {
-          "command": "codeflow.removeFlow",
-          "when": "view == codeflow.flows && viewItem == codeflow.flow",
+          "command": "codeglass.removeFlow",
+          "when": "view == codeglass.flows && viewItem == codeglass.flow",
           "group": "inline"
         }
       ],
       "commandPalette": [
         {
-          "command": "codeflow.removeFlow",
+          "command": "codeglass.removeFlow",
           "when": "false"
         },
         {
-          "command": "codeflow.openFlow",
+          "command": "codeglass.openFlow",
           "when": "false"
         },
         {
-          "command": "codeflow.reveal",
+          "command": "codeglass.reveal",
           "when": "false"
         },
         {
-          "command": "codeflow.menu",
+          "command": "codeglass.menu",
           "when": "false"
         }
       ],
       "explorer/context": [
         {
-          "command": "codeflow.overviewHere",
+          "command": "codeglass.overviewHere",
           "when": "explorerResourceIsFolder || resourceExtname =~ /^\\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/",
           "group": "navigation@90"
         }
       ]
     },
     "configuration": {
-      "title": "CodeFlow",
+      "title": "CodeGlass",
       "properties": {
-        "codeflow.provider": {
+        "codeglass.provider": {
           "type": "string",
           "default": "auto",
           "enum": [
@@ -217,21 +217,21 @@
             "Anthropic API with an API key (claude-opus-5-5 by default).",
             "Any OpenAI-compatible /chat/completions server: OpenAI, OpenRouter, LM Studio, Groq…",
             "A local Ollama model. Nothing leaves your machine.",
-            "Your own command (codeflow.customCommand)."
+            "Your own command (codeglass.customCommand)."
           ],
-          "markdownDescription": "Which AI explains the flow. Run **CodeFlow: Choose AI Provider…** to pick from what's installed."
+          "markdownDescription": "Which AI explains the flow. Run **CodeGlass: Choose AI Provider…** to pick from what's installed."
         },
-        "codeflow.model": {
+        "codeglass.model": {
           "type": "string",
           "default": "",
           "markdownDescription": "Model for the chosen provider, e.g. `sonnet` for Claude Code, `claude-opus-5-5` for the Anthropic API, `llama3.1` for Ollama. Empty uses the provider's default."
         },
-        "codeflow.cliPath": {
+        "codeglass.cliPath": {
           "type": "string",
           "default": "",
           "description": "Full path to the CLI for claude-code / codex / opencode / gemini, if it isn't found automatically."
         },
-        "codeflow.customCommand": {
+        "codeglass.customCommand": {
           "type": "array",
           "items": {
             "type": "string"
@@ -239,30 +239,30 @@
           "default": [],
           "markdownDescription": "Command for the `custom` provider, e.g. `[\"llm\", \"-m\", \"gpt-4o\"]`. The prompt is sent on stdin, or replaces `{prompt}` in an argument."
         },
-        "codeflow.openaiBaseUrl": {
+        "codeglass.openaiBaseUrl": {
           "type": "string",
           "default": "https://api.openai.com/v1",
           "description": "Base URL for the OpenAI-compatible provider."
         },
-        "codeflow.ollamaUrl": {
+        "codeglass.ollamaUrl": {
           "type": "string",
           "default": "http://localhost:11434",
           "description": "Ollama server URL."
         },
-        "codeflow.timeoutSeconds": {
+        "codeglass.timeoutSeconds": {
           "type": "number",
           "default": 180,
           "minimum": 10,
           "description": "Give up on an AI answer after this long and show the offline view."
         },
-        "codeflow.maxDepth": {
+        "codeglass.maxDepth": {
           "type": "number",
           "default": 5,
           "minimum": 1,
           "maximum": 10,
           "description": "How many call levels to follow from the entry point."
         },
-        "codeflow.maxNodes": {
+        "codeglass.maxNodes": {
           "type": "number",
           "default": 60,
           "minimum": 5,
@@ -274,26 +274,26 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "codeflow",
-          "title": "CodeFlow",
-          "icon": "media/codeflow.svg"
+          "id": "codeglass",
+          "title": "CodeGlass",
+          "icon": "media/codeglass.svg"
         }
       ]
     },
     "views": {
-      "codeflow": [
+      "codeglass": [
         {
-          "id": "codeflow.flows",
+          "id": "codeglass.flows",
           "name": "Flows",
-          "icon": "media/codeflow.svg",
-          "contextualTitle": "CodeFlow"
+          "icon": "media/codeglass.svg",
+          "contextualTitle": "CodeGlass"
         }
       ]
     },
     "viewsWelcome": [
       {
-        "view": "codeflow.flows",
-        "contents": "See how your codebase fits together, then click into any part to go deeper: folders → files → functions → step-by-step flows.\n[Show Codebase Map](command:codeflow.overview)\nOr ask about one feature, like \"How does login work?\"\n[Explain a Feature Flow](command:codeflow.explainFeature)\nYou can also right-click a function in a TS/JS file and choose **Show Flow From Here**.\nCodeFlow can describe code with Claude Code, Copilot, Codex, Ollama, an API, or fully offline.\n[Choose AI Provider](command:codeflow.chooseProvider)"
+        "view": "codeglass.flows",
+        "contents": "See how your codebase fits together, then click into any part to go deeper: folders → files → functions → step-by-step flows.\n[Show Codebase Map](command:codeglass.overview)\nOr ask about one feature, like \"How does login work?\"\n[Explain a Feature Flow](command:codeglass.explainFeature)\nYou can also right-click a function in a TS/JS file and choose **Show Flow From Here**.\nCodeGlass can describe code with Claude Code, Copilot, Codex, Ollama, an API, or fully offline.\n[Choose AI Provider](command:codeglass.chooseProvider)"
       }
     ]
   },

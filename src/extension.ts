@@ -10,7 +10,7 @@ import { chooseProvider, providerLabel, resolveLlm, setApiKey } from './host/llm
 export function activate(context: vscode.ExtensionContext): void {
   // Activity bar → "Flows": recent flows per workspace, each expandable into its steps.
   const history = new FlowHistory(context.workspaceState);
-  const tree = vscode.window.createTreeView('codeflow.flows', { treeDataProvider: history, showCollapseAll: true });
+  const tree = vscode.window.createTreeView('codeglass.flows', { treeDataProvider: history, showCollapseAll: true });
 
   // Codebase map: workspace → folders → files → functions → flows, built level by level.
   const index = new CodebaseIndex();
@@ -18,15 +18,15 @@ export function activate(context: vscode.ExtensionContext): void {
   const showMap = (target: string) => openMap(context, navigator, target);
   FlowPanel.onDrill = showMap;
 
-  // Status bar entry, so CodeFlow is easy to find: click to explain a feature.
+  // Status bar entry, so CodeGlass is easy to find: click to explain a feature.
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
-  status.command = 'codeflow.menu';
-  status.text = '$(type-hierarchy) CodeFlow';
+  status.command = 'codeglass.menu';
+  status.text = '$(type-hierarchy) CodeGlass';
   const updateTooltip = () => {
     status.tooltip = new vscode.MarkdownString(
-      `**CodeFlow**: map the codebase or explain a feature\n\nAI: ${providerLabel()}\n\n[Change AI provider](command:codeflow.chooseProvider)`,
+      `**CodeGlass**: map the codebase or explain a feature\n\nAI: ${providerLabel()}\n\n[Change AI provider](command:codeglass.chooseProvider)`,
     );
-    status.tooltip.isTrusted = { enabledCommands: ['codeflow.chooseProvider'] };
+    status.tooltip.isTrusted = { enabledCommands: ['codeglass.chooseProvider'] };
   };
   updateTooltip();
   status.show();
@@ -36,32 +36,32 @@ export function activate(context: vscode.ExtensionContext): void {
     tree,
     index,
 
-    vscode.commands.registerCommand('codeflow.overview', () => showMap('root')),
-    vscode.commands.registerCommand('codeflow.overviewHere', async (uri?: vscode.Uri) => {
+    vscode.commands.registerCommand('codeglass.overview', () => showMap('root')),
+    vscode.commands.registerCommand('codeglass.overviewHere', async (uri?: vscode.Uri) => {
       const target = uri ?? vscode.window.activeTextEditor?.document.uri;
       if (!target || target.scheme !== 'file') return showMap('root');
       const stat = await vscode.workspace.fs.stat(target);
       return showMap(`${stat.type & vscode.FileType.Directory ? 'folder' : 'file'}:${target.fsPath}`);
     }),
-    vscode.commands.registerCommand('codeflow.menu', async () => {
+    vscode.commands.registerCommand('codeglass.menu', async () => {
       const pick = await vscode.window.showQuickPick(
         [
-          { label: '$(map) Codebase map', detail: 'Overview of the whole codebase; click into any part to go deeper', command: 'codeflow.overview' },
-          { label: '$(question) Explain a feature…', detail: 'e.g. "How does login work?"', command: 'codeflow.explainFeature' },
-          { label: '$(type-hierarchy) Flow from the function at the cursor', detail: 'Everything the current function calls, step by step', command: 'codeflow.flowFromHere' },
-          { label: '$(settings-gear) Choose AI provider…', detail: `Now: ${providerLabel()}`, command: 'codeflow.chooseProvider' },
+          { label: '$(map) Codebase map', detail: 'Overview of the whole codebase; click into any part to go deeper', command: 'codeglass.overview' },
+          { label: '$(question) Explain a feature…', detail: 'e.g. "How does login work?"', command: 'codeglass.explainFeature' },
+          { label: '$(type-hierarchy) Flow from the function at the cursor', detail: 'Everything the current function calls, step by step', command: 'codeglass.flowFromHere' },
+          { label: '$(settings-gear) Choose AI provider…', detail: `Now: ${providerLabel()}`, command: 'codeglass.chooseProvider' },
         ],
-        { title: 'CodeFlow' },
+        { title: 'CodeGlass' },
       );
       if (pick) await vscode.commands.executeCommand(pick.command);
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration('codeflow')) updateTooltip();
+      if (e.affectsConfiguration('codeglass')) updateTooltip();
     }),
 
-    vscode.commands.registerCommand('codeflow.explainFeature', async () => {
+    vscode.commands.registerCommand('codeglass.explainFeature', async () => {
       const question = await vscode.window.showInputBox({
-        title: 'CodeFlow',
+        title: 'CodeGlass',
         prompt: 'Which feature or flow do you want to understand?',
         placeHolder: 'e.g. How does login work?',
         ignoreFocusOut: true,
@@ -70,10 +70,10 @@ export function activate(context: vscode.ExtensionContext): void {
       await run(context, history, question.trim(), (s) => explainFeature(question.trim(), { ...s, index }));
     }),
 
-    vscode.commands.registerCommand('codeflow.flowFromHere', async () => {
+    vscode.commands.registerCommand('codeglass.flowFromHere', async () => {
       const editor = vscode.window.activeTextEditor;
       if (!editor) {
-        void vscode.window.showInformationMessage('CodeFlow: open a file and put the cursor on a function.');
+        void vscode.window.showInformationMessage('CodeGlass: open a file and put the cursor on a function.');
         return;
       }
       const { document, selection } = editor;
@@ -81,24 +81,24 @@ export function activate(context: vscode.ExtensionContext): void {
       await run(context, history, `Flow from ${word}`, (s) => flowFromPosition(document.uri, selection.active, { ...s, index }));
     }),
 
-    vscode.commands.registerCommand('codeflow.chooseProvider', async () => {
+    vscode.commands.registerCommand('codeglass.chooseProvider', async () => {
       if (await chooseProvider(context)) {
-        void vscode.window.showInformationMessage(`CodeFlow will use: ${providerLabel()}`);
+        void vscode.window.showInformationMessage(`CodeGlass will use: ${providerLabel()}`);
       }
     }),
 
-    vscode.commands.registerCommand('codeflow.setApiKey', () => setApiKey(context)),
+    vscode.commands.registerCommand('codeglass.setApiKey', () => setApiKey(context)),
 
-    vscode.commands.registerCommand('codeflow.openFlow', (id: string) => {
+    vscode.commands.registerCommand('codeglass.openFlow', (id: string) => {
       const entry = history.get(id);
       if (!entry) return;
       FlowPanel.show(context.extensionUri).post({ type: 'graph', graph: entry.graph });
     }),
-    vscode.commands.registerCommand('codeflow.reveal', (loc: Loc) => revealLoc(loc)),
-    vscode.commands.registerCommand('codeflow.removeFlow', (item?: { entry?: { id: string } }) => {
+    vscode.commands.registerCommand('codeglass.reveal', (loc: Loc) => revealLoc(loc)),
+    vscode.commands.registerCommand('codeglass.removeFlow', (item?: { entry?: { id: string } }) => {
       if (item?.entry) return history.remove(item.entry.id);
     }),
-    vscode.commands.registerCommand('codeflow.clearHistory', () => history.clear()),
+    vscode.commands.registerCommand('codeglass.clearHistory', () => history.clear()),
   );
 }
 
@@ -114,7 +114,7 @@ async function run(
 
   const panel = FlowPanel.show(context.extensionUri);
   await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Notification, title: 'CodeFlow', cancellable: true },
+    { location: vscode.ProgressLocation.Notification, title: 'CodeGlass', cancellable: true },
     async (progress, token) => {
       const session: Session = {
         llm: resolved.llm,
@@ -133,7 +133,7 @@ async function run(
       } catch (err) {
         if (token.isCancellationRequested) return;
         const message = err instanceof UserError ? err.message : `Something went wrong: ${String(err)}`;
-        if (!(err instanceof UserError)) console.error('[CodeFlow]', err);
+        if (!(err instanceof UserError)) console.error('[CodeGlass]', err);
         panel.post({ type: 'error', message });
       }
     },
@@ -169,7 +169,7 @@ async function openMap(context: vscode.ExtensionContext, navigator: Navigator, t
   } catch (err) {
     clearTimeout(slow);
     if (cts.token.isCancellationRequested) return;
-    console.error('[CodeFlow]', err);
+    console.error('[CodeGlass]', err);
     panel.post({ type: 'error', message: err instanceof Error ? err.message : String(err) });
   }
 }

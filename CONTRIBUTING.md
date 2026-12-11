@@ -1,4 +1,4 @@
-# Contributing to CodeFlow
+# Contributing to CodeGlass
 
 ## Build and run
 
@@ -8,9 +8,9 @@ npm run build              # bundle to dist/
 npm run watch              # rebuild on change
 npm run typecheck
 npm test                   # pure logic, plain Node (no VS Code needed)
-CODEFLOW_LIVE=1 npm test   # also calls your real Claude Code CLI
-npm run package            # build codeflow-<version>.vsix
-code --install-extension codeflow-<version>.vsix --force
+CODEGLASS_LIVE=1 npm test   # also calls your real Claude Code CLI
+npm run package            # build codeglass-<version>.vsix
+code --install-extension codeglass-<version>.vsix --force
 ```
 
 Press **F5** in VS Code to launch an Extension Development Host with the `sample/` app open:

@@ -68,7 +68,7 @@ window.addEventListener('message', (e: MessageEvent<HostToWebview>) => {
   else if (m.type === 'graph') renderGraph(m.graph);
 });
 
-renderStatus('Open the codebase map, explain a feature, or right-click a function → "Show Flow From Here". (CodeFlow icon in the activity bar.)', 'empty');
+renderStatus('Open the codebase map, explain a feature, or right-click a function → "Show Flow From Here". (CodeGlass icon in the activity bar.)', 'empty');
 vscode.postMessage({ type: 'ready' });
 
 function renderStatus(message: string, kind: 'loading' | 'error' | 'empty') {
@@ -113,10 +113,10 @@ function renderGraph(g: FlowGraph) {
               : g.explainedBy
                 ? `${isMap(g) ? 'Described' : 'Explained'} by ${g.explainedBy}`
                 : 'Raw call graph',
-          title: !g.explainedBy || g.explainedBy === 'Offline' ? 'Descriptions come from READMEs and code comments. Run "CodeFlow: Choose AI Provider…" to add AI descriptions.' : '',
+          title: !g.explainedBy || g.explainedBy === 'Offline' ? 'Descriptions come from READMEs and code comments. Run "CodeGlass: Choose AI Provider…" to add AI descriptions.' : '',
         }),
     h('span', { class: 'badge', text: isMap(g) ? `${g.nodes.filter((n) => !n.external).length} ${g.crumbs?.at(-1)?.target.startsWith('file:') ? 'functions' : 'parts'}` : `${g.nodes.length} functions` }),
-    g.truncated ? h('span', { class: 'badge warn', text: 'Truncated: raise codeflow.maxNodes / maxDepth to see more', title: 'Some calls were not followed' }) : null,
+    g.truncated ? h('span', { class: 'badge warn', text: 'Truncated: raise codeglass.maxNodes / maxDepth to see more', title: 'Some calls were not followed' }) : null,
   );
   for (const note of g.notes ?? []) badges.append(h('span', { class: 'badge warn', text: note }));
   const tools = h('div', { class: 'tools' });

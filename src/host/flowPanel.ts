@@ -24,8 +24,8 @@ export class FlowPanel {
       return FlowPanel.current;
     }
     const panel = vscode.window.createWebviewPanel(
-      'codeflow.flow',
-      'CodeFlow',
+      'codeglass.flow',
+      'CodeGlass',
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
       {
         enableScripts: true,
@@ -49,7 +49,7 @@ export class FlowPanel {
 
   post(message: HostToWebview): void {
     this.last = message;
-    if (message.type === 'graph') this.panel.title = `CodeFlow: ${message.graph.title}`;
+    if (message.type === 'graph') this.panel.title = `CodeGlass: ${message.graph.title}`;
     void this.panel.webview.postMessage(message);
   }
 
@@ -76,7 +76,7 @@ export class FlowPanel {
           preserveFocus: false,
         });
       } catch (err) {
-        void vscode.window.showErrorMessage(`CodeFlow: could not open ${uri.fsPath}: ${String(err)}`);
+        void vscode.window.showErrorMessage(`CodeGlass: could not open ${uri.fsPath}: ${String(err)}`);
       }
     }
   }
@@ -93,7 +93,7 @@ export class FlowPanel {
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="${style}">
-  <title>CodeFlow</title>
+  <title>CodeGlass</title>
 </head>
 <body>
   <div id="app"></div>
