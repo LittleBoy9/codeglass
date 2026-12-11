@@ -1,27 +1,49 @@
 {
   "name": "codeflow",
-  "displayName": "CodeFlow",
-  "description": "Understand how your code works: ask about a feature and get a clickable, step-by-step flow graph. Works with Claude, Copilot, Codex, OpenCode, Ollama or fully offline.",
+  "displayName": "CodeFlow: Codebase Map & Code Flow Visualizer",
+  "description": "See how any TypeScript or JavaScript codebase works: a zoomable codebase map and step-by-step flow diagrams linked to the code. NestJS-aware. Works with Claude, Copilot, Ollama or offline.",
   "version": "0.3.0",
   "publisher": "sounak001",
   "license": "MIT",
+  "preview": true,
+  "pricing": "Free",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#1e1b4b",
+    "theme": "dark"
+  },
+  "homepage": "https://github.com/LittleBoy9/codeflow#readme",
+  "bugs": {
+    "url": "https://github.com/LittleBoy9/codeflow/issues"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/LittleBoy9/code-graph.git"
+    "url": "https://github.com/LittleBoy9/codeflow.git"
   },
   "engines": {
     "vscode": "^1.95.0"
   },
   "categories": [
     "Visualization",
+    "AI",
+    "Education",
     "Other"
   ],
   "keywords": [
+    "code flow",
+    "codebase map",
     "call graph",
-    "flow",
-    "code map",
-    "visualization",
+    "code visualization",
+    "flowchart",
+    "architecture diagram",
+    "dependency graph",
     "understand code",
+    "code navigation",
+    "onboarding",
+    "typescript",
+    "javascript",
+    "nestjs",
+    "ai",
     "claude",
     "copilot",
     "ollama",

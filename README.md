@@ -1,58 +1,121 @@
-# CodeFlow
+<p align="center">
+  <img src="media/icon.png" width="96" height="96" alt="CodeFlow logo">
+</p>
 
-Understand code you didn't write. Start from a map of the whole codebase and click into any part to go deeper, or ask "how does login work?" and get the flow step by step: which files, which functions, in what order, with a plain-English explanation of each step. Every box links to the exact code.
+# CodeFlow: Codebase Map & Code Flow Visualizer for VS Code
 
-Built for TypeScript and JavaScript projects. Works with the AI you already have (Claude Code, Copilot, Codex, OpenCode, Gemini, Ollama, any API) or fully offline.
+**CodeFlow is a free VS Code extension that shows how a TypeScript or JavaScript codebase works.** It draws a map of the codebase that you can zoom into, from folders to files to functions. It also draws step-by-step flow diagrams for questions like *"how does login work?"*, and every box links to the exact line of code. CodeFlow understands NestJS routes, guards, dependency injection, events and queues. It can explain the code using Claude, GitHub Copilot, Codex, Ollama or any other AI, or fully offline.
 
-## Using it
+![CodeFlow codebase map of a NestJS app, with AI descriptions of each part](media/screenshots/map.png)
 
-Click the **CodeFlow icon in the activity bar** (or **CodeFlow** in the status bar). From there:
+## Why CodeFlow?
 
-- **Show Codebase Map**: an overview of the whole codebase. Click any part to go one level deeper:
-  **codebase → folders → files → functions → step-by-step flow**. The breadcrumb at the top takes you back out. You can also right-click a folder or file in the Explorer → **Show in Codebase Map**.
-- **Explain a Feature Flow…**: type a question such as *How does authentication work?*
-- **Right-click a function → Show Flow From Here**: everything that function calls, in order.
+A lot of code now gets written by AI assistants, copied from examples, or inherited from someone else. CodeFlow is for the moment you need to understand code you didn't write:
 
-The sidebar keeps your recent flows; expand one to see its steps and click a step to jump to the code.
+- **"What is this project, and how do its parts fit together?"** Open the codebase map.
+- **"How does login actually work here?"** Ask, and get the flow step by step: which files, which functions, in what order.
+- **"Where is that in the code?"** Click any box or arrow to jump to the exact line.
 
-The first time, CodeFlow asks which AI to use. Change it any time with **CodeFlow: Choose AI Provider…**.
+## Features
 
-### The codebase map on big repos
+### Codebase map you can zoom into
 
-The map never analyses the whole codebase in detail. A one-time scan reads only `import` lines (about 1 second per 20,000 files) and is kept up to date as files change. Each level is built only when you open it (tens of milliseconds) and shows at most 40 parts and the 120 strongest connections; the rest are folded into "+N more". The structure appears instantly; if you've picked an AI, it fills in what each part does a few seconds later, without blocking you.
+An interactive architecture diagram of your workspace. Arrows show which part imports which, and thicker arrows mean more imports. Click a part to go one level deeper:
 
-In the graph:
+**codebase → folders → files → functions → step-by-step flow**
 
-| Action | Result |
+A breadcrumb takes you back out. You can also right-click any folder or file in the Explorer and choose **Show in Codebase Map**.
+
+### Step-by-step code flow diagrams
+
+Ask a question in plain English ("How does authentication work?") or right-click a function and choose **Show Flow From Here**. CodeFlow follows the calls and numbers the steps in execution order. Each step gets a short explanation, and you can step through with ← / →.
+
+![A NestJS registration flow: interceptor, validation pipe, controller, service, event listener and queue worker, explained by Claude](media/screenshots/register.png)
+
+### NestJS-aware
+
+- **HTTP routes are entry points.** `@Controller` and `@Get`/`@Post`/…, with the `setGlobalPrefix` prefix, become routes like `POST /api/auth/login`. The map has an **API routes** level: controllers → routes → each route's flow.
+- **The request pipeline, in order:** guards → interceptors → pipes → handler. `AuthGuard('jwt')` is followed into your Passport `JwtStrategy.validate()`.
+- **Dependency injection:** calls through an interface or injection token (`@Inject(USER_REPO) repo: UserRepository`) are followed to the implementing class.
+- **Events, queues and microservices:** `emit('user.created')` is linked to its `@OnEvent` listener, `queue.add('welcome')` to its `@Process` worker (Bull and BullMQ), and `client.send()` to its `@MessagePattern` handler.
+
+### Works with any AI, or none
+
+Pick the AI you already use: **Claude Code**, **GitHub Copilot** (or any VS Code chat model), **Codex**, **OpenCode**, **Gemini CLI**, the **Anthropic API**, any **OpenAI-compatible** API, a local **Ollama** model, or your own command. Or use **Offline mode**, where nothing leaves your machine.
+
+### Fast on large codebases and monorepos
+
+The map never analyses everything in detail. A one-time scan reads only `import` lines (about 1 second for 20,000 files in testing) and stays up to date as files change. Each level is built only when you open it, usually in tens of milliseconds. Path aliases from `tsconfig.json` and monorepo workspace packages are resolved.
+
+## Quick start
+
+1. Install CodeFlow and open a TypeScript or JavaScript project.
+2. Click the **CodeFlow icon** in the activity bar, or **CodeFlow** in the status bar.
+3. Choose **Show Codebase Map**, or **Explain a Feature Flow…** and type a question.
+4. The first time, pick which AI should explain the code, or choose **Offline**. You can change it later with **CodeFlow: Choose AI Provider…**.
+
+| In the graph | What it does |
 | --- | --- |
-| Click a box | In a flow: opens that function. In the map: goes one level deeper (Cmd/Ctrl+click opens the code) |
-| Click an arrow | Opens the line where the call (or import) happens; thicker arrows mean more of them |
+| Click a box | In a flow, opens that function. In the map, goes one level deeper (Cmd/Ctrl+click opens the code). |
+| Click an arrow | Opens the line where the call, import, event or job is sent |
 | ← / → | Step through the flow in order |
 | Drag, scroll | Pan |
 | Ctrl/Cmd + scroll, pinch | Zoom |
 | `F` | Fit to view |
-| Hover a file in the sidebar | Highlight that file's functions |
 
-Dashed boxes are library code. Dashed arrows mean "calls this through helpers that were hidden".
+Dashed boxes are library code. Dotted purple arrows are events and messages, dotted orange arrows are queue jobs, blue arrows are the NestJS request pipeline, and dashed arrows lead from an interface to its implementation.
 
-## NestJS
+## FAQ
 
-CodeFlow understands NestJS apps beyond plain function calls:
+### How do I visualize the code flow of a function in VS Code?
 
-- **Routes are entry points.** `@Controller` + `@Get/@Post/…` (with the `setGlobalPrefix` prefix) become routes like `POST /api/auth/login`. Ask "how does login work?" and the flow starts at the route. In the codebase map, an **API routes** box lists controllers → routes → each route's flow.
-- **The request pipeline.** A route's flow starts with what runs before the handler, in NestJS order: `@UseGuards` → `@UseInterceptors` → `@UsePipes` → handler. Passport is followed through: `AuthGuard('jwt')` (or a `JwtAuthGuard extends AuthGuard('jwt')`) leads to your `JwtStrategy.validate`. Library pieces like `ValidationPipe` appear as dimmed boxes.
-- **Dependency injection.** Services injected by class type resolve directly. Calls through an interface or token (`@Inject(USER_REPO) repo: UserRepository`) are followed to the implementing class.
-- **Events, queues and microservices.** `emit('user.created')` is linked to `@OnEvent('user.created')` (wildcards too), `emailQueue.add('welcome')` to `@Process('welcome')` (or the queue's default processor, Bull or BullMQ), and `client.send/emit('pattern')` to `@MessagePattern` / `@EventPattern`. The event or job name is written on the arrow.
+Install CodeFlow, right-click the function name in a TypeScript or JavaScript file, and choose **Show Flow From Here**. CodeFlow draws everything that function calls as a numbered, step-by-step diagram. Click any step to open that code.
 
-Right-clicking a controller method → **Show Flow From Here** includes its pipeline automatically. The `sample-nest/` folder is a small app that exercises all of this.
+### How do I see an overview or architecture diagram of a codebase in VS Code?
 
-Not covered yet: global guards/interceptors (`APP_GUARD`, `app.useGlobalGuards`), middleware, exception filters, and `@Cron` jobs.
+Run **CodeFlow: Show Codebase Map**. It shows the top-level parts of your workspace and which part imports which. Click any part to zoom into its folders, files and functions.
+
+### How can I understand code that was written by AI?
+
+Ask CodeFlow about a feature in plain English, such as "How does checkout work?". It finds where the feature starts, follows the real calls, and explains each step. Every step links to the actual code, so you can check the explanation against the source.
+
+### Does CodeFlow work offline, without AI?
+
+Yes. In Offline mode, CodeFlow uses VS Code's TypeScript language server to follow calls. It numbers the steps in execution order and takes descriptions from the code's own comments and READMEs. Nothing leaves your machine.
+
+### Which AI models does CodeFlow support?
+
+Claude (through the Claude Code CLI or the Anthropic API), GitHub Copilot and any other VS Code chat model, OpenAI Codex CLI, OpenCode, Gemini CLI, any OpenAI-compatible API (OpenAI, OpenRouter, LM Studio, Groq), local models through Ollama, and any command-line tool you configure.
+
+### Does CodeFlow send my code anywhere?
+
+Only to the AI provider you choose, and only the source of the functions in the flow you asked about, never the whole project. With Offline mode or Ollama, nothing leaves your computer. API keys are kept in VS Code's secret storage.
+
+### Does CodeFlow support NestJS?
+
+Yes. It understands controllers and routes, guards (including Passport strategies), interceptors, pipes, dependency injection through interfaces and tokens, `@OnEvent` listeners, Bull and BullMQ queue workers, and microservice message handlers.
+
+### Does it work on large codebases and monorepos?
+
+Yes. The codebase map's import scan took about 1 second for 20,000 files in testing, and each level is built only when you open it. Each level shows at most 40 parts and the 120 strongest connections, so even huge repos stay readable. Monorepo packages and `tsconfig` path aliases are resolved.
+
+### Which languages does CodeFlow support?
+
+TypeScript and JavaScript, including `.tsx`, `.jsx`, `.mjs` and `.cjs`. It uses the TypeScript language server that ships with VS Code.
+
+### How is CodeFlow different from VS Code's built-in Call Hierarchy?
+
+Call Hierarchy shows one function's callers or callees as a tree. CodeFlow turns a whole feature into a numbered flow diagram with explanations, and adds what Call Hierarchy can't see: NestJS guards and pipelines, events, queues and interface implementations. It also maps the whole codebase, not just one function.
+
+### Is CodeFlow free?
+
+Yes. CodeFlow is free and released under the MIT license. If you use a paid AI API, that provider's normal pricing applies.
 
 ## AI providers
 
 | Provider | Setup | Where your code goes |
 | --- | --- | --- |
-| **Offline** | Nothing | Nowhere. Steps follow the call order; descriptions come from the code's doc comments. |
+| **Offline** | Nothing | Nowhere. Steps follow the call order; descriptions come from the code's comments. |
 | **Claude Code CLI** | `claude` installed and logged in | Anthropic, through your Claude login |
 | **Codex CLI** \* | `codex` installed and logged in | OpenAI |
 | **OpenCode CLI** \* | `opencode` installed and configured | Whichever provider OpenCode uses |
@@ -61,21 +124,17 @@ Not covered yet: global guards/interceptors (`APP_GUARD`, `app.useGlobalGuards`)
 | **Anthropic API** | API key (**CodeFlow: Set API Key…**) | Anthropic. Uses `claude-opus-5-5` by default, with server-side refusal fallbacks. |
 | **OpenAI-compatible API** | Base URL, model, optional key | Your server: OpenAI, OpenRouter, LM Studio, Groq… |
 | **Ollama** | Ollama running locally | Nowhere: runs on your machine |
-| **Custom command** | `codeflow.customCommand` | Whatever your command does |
+| **Custom command** | `codeflow.customCommand` | Wherever your command sends it |
 
 \* Presets written from each tool's documentation but not yet tested against the real CLI. If one misbehaves, use **Custom command** with the right flags.
 
-CLI tools run in a temporary folder, not your project, with tools disabled where the CLI allows it. CodeFlow only sends the source of the functions in the flow, never the whole project.
-
-If the AI fails (not logged in, timeout, bad answer), CodeFlow shows the offline view and says why at the top.
+CLI tools run in a temporary folder, not your project, with their tools disabled where the CLI allows it. If the AI fails (not logged in, a timeout, a bad answer), CodeFlow shows the offline view and says why at the top.
 
 ## How it works
 
-1. **Find entry points.** Your question becomes search terms (`login`, `auth`, `token`…), and CodeFlow searches the workspace symbols with them. Offline, a built-in synonym list and a preference for controllers, routes and handlers pick the start. With AI, the model picks it.
-2. **Follow the calls.** CodeFlow walks outgoing calls through VS Code's call hierarchy, which is backed by the TypeScript server VS Code already runs. Every node is a real symbol with a real location.
-3. **Explain.** The model reads each function's code, orders the steps, explains them and drops noise. It refers to nodes by short ids, and any id that isn't in the real graph is ignored, so a click always lands on real code.
-
-There's no background indexing: work only happens when you run a command.
+1. **Find the entry point.** Your question becomes search terms (`login`, `auth`, `token`…), and CodeFlow searches the workspace's symbols and NestJS routes for them. With AI, the model picks where the flow starts. Offline, a built-in synonym list and a preference for routes, controllers and handlers decide.
+2. **Follow the calls.** CodeFlow walks outgoing calls through VS Code's call hierarchy, backed by the TypeScript language server VS Code already runs. It adds the links that call hierarchy can't see: NestJS pipelines, interface implementations, events and queues. Every box is a real symbol at a real location.
+3. **Explain.** The model reads each function's code, orders the steps, explains them and drops noise. It refers to boxes only by ids from the real graph, and anything else is ignored, so a click always lands on real code.
 
 ## Settings
 
@@ -84,66 +143,30 @@ There's no background indexing: work only happens when you run a command.
 | `codeflow.provider` | `auto` | Which AI to use. `auto` asks on first use. |
 | `codeflow.model` | `""` | Model for the provider, e.g. `sonnet` (Claude Code), `claude-opus-5-5` (Anthropic API), `llama3.1` (Ollama) |
 | `codeflow.cliPath` | `""` | Full path to the CLI if it isn't found automatically |
-| `codeflow.customCommand` | `[]` | e.g. `["llm", "-m", "gpt-4o"]`. Prompt goes on stdin, or replaces `{prompt}` |
+| `codeflow.customCommand` | `[]` | e.g. `["llm", "-m", "gpt-4o"]`. The prompt goes on stdin, or replaces `{prompt}` |
 | `codeflow.openaiBaseUrl` | OpenAI | Base URL for the OpenAI-compatible provider |
 | `codeflow.ollamaUrl` | `http://localhost:11434` | Ollama server |
 | `codeflow.timeoutSeconds` | 180 | Give up on the AI and show the offline view after this long |
 | `codeflow.maxDepth` | 5 | Call levels to follow from the entry point |
 | `codeflow.maxNodes` | 60 | Stop expanding after this many functions |
 
-API keys are stored in VS Code's secret storage, never in settings.
-
 ## Known limits
 
-- Static call analysis can't see calls that only happen at runtime, such as functions passed as callbacks (`app.post('/login', loginHandler)`) or emitters other than the NestJS ones above. In those cases, start from the handler itself with **Show Flow From Here**.
-- CLI providers take about 20–30 seconds per flow, because each call starts the CLI. APIs and VS Code models are faster.
-- Workspace symbol search needs the TypeScript server to have loaded the project. CodeFlow opens a file in the background if the first search finds nothing.
-
-## Development
-
-```sh
-npm install
-npm run build       # bundle to dist/
-npm run watch       # rebuild on change
-npm run typecheck
-npm test            # pure logic + CLI runner, plain Node
-CODEFLOW_LIVE=1 npm test   # also calls your real Claude Code CLI
-npm run package     # build codeflow-<version>.vsix
-```
-
-Press **F5** to launch an Extension Development Host with the `sample/` auth app open. Try *How does login work?*, or right-click `loginHandler` in `sample/src/controllers/auth.controller.ts`.
-
-```
-src/
-  extension.ts          commands, status bar, sidebar, progress, error handling
-  host/
-    indexer.ts          import scan + tsconfig alias / monorepo resolution (plain Node)
-    nest.ts             NestJS decorators: routes, guards, handlers, strategies (plain Node)
-    nestFlow.ts         request pipelines, interface → implementation, event/queue links
-    codebaseIndex.ts    the index inside VS Code, kept current, with NestJS lookups
-    overview.ts         one level of the codebase map (plain Node)
-    explore.ts          map navigation: index upkeep, file/function levels, AI descriptions
-    history.ts          the "Flows" sidebar
-    callGraph.ts        outgoing-call walk via the call hierarchy
-    entryPoints.ts      workspace symbol search, synonyms, ranking
-    flow.ts             the pipeline, prompts, offline fallback
-    flowPanel.ts        webview panel, click-to-jump
-    llm/
-      index.ts          provider picker, settings, API keys
-      providers.ts      VS Code LM, CLI, Anthropic SDK, OpenAI-compatible, Ollama
-      cliRunner.ts      spawning AI CLIs (no vscode import, tested in Node)
-  shared/
-    types.ts            types and messages shared with the webview
-    graph.ts            graph contraction + layered layout
-    narration.ts        applying (and validating) a model's answer
-    offline.ts          offline steps, titles and doc comments
-  webview/main.ts       SVG graph, steps sidebar, pan/zoom
-media/webview.css       theme-aware styles
-```
+- Static analysis can't see calls that only happen at runtime, such as functions passed as callbacks (`app.post('/login', loginHandler)`) or emitters other than the NestJS ones above. In those cases, start from the handler itself with **Show Flow From Here**.
+- In NestJS, global guards and interceptors (`APP_GUARD`, `app.useGlobalGuards`), middleware, exception filters and `@Cron` jobs don't appear in route flows yet.
+- CLI providers take about 20–30 seconds per flow, because each call starts the CLI. APIs and VS Code chat models are faster.
 
 ## Roadmap
 
 - Follow callbacks passed as arguments (route handlers, event listeners) using references, not just calls
-- Walk up from a helper to the real entry point with incoming calls
+- Walk up from a helper to the real entry point
 - Block-level view inside a function (branches, early returns, try/catch)
-- Cache explanations per commit
+- Cache AI explanations per commit
+
+## Contributing
+
+Bug reports and ideas are welcome in [GitHub Issues](https://github.com/LittleBoy9/codeflow/issues). See [CONTRIBUTING.md](CONTRIBUTING.md) to build and test CodeFlow locally.
+
+## License
+
+[MIT](LICENSE)
