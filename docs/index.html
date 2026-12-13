@@ -1,0 +1,1099 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeGlass: Codebase Map, Call Graph &amp; Code Flow Diagrams for VS Code</title>
+<meta name="description" content="CodeGlass is a free VS Code extension that shows how any TypeScript or JavaScript codebase works: an interactive codebase map, call graphs and step-by-step code flow diagrams, every box linked to the code. NestJS-aware, fast on huge monorepos, works with Claude, Copilot, Ollama or fully offline.">
+<meta name="keywords" content="codebase map, code visualization, call graph, code flow diagram, architecture diagram, dependency graph, VS Code extension, TypeScript, JavaScript, NestJS, understand code, onboarding">
+<link rel="canonical" href="https://littleboy9.github.io/codeglass/">
+<meta name="theme-color" content="#0b0d17">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CodeGlass">
+<meta property="og:title" content="CodeGlass: see how any codebase works">
+<meta property="og:description" content="A zoomable map of your TypeScript/JavaScript codebase and step-by-step flow diagrams for any feature, every box linked to code. Free VS Code extension. Works with any AI, or offline.">
+<meta property="og:url" content="https://littleboy9.github.io/codeglass/">
+<meta property="og:image" content="https://littleboy9.github.io/codeglass/assets/map.png">
+<meta property="og:image:width" content="1400">
+<meta property="og:image:height" content="820">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="CodeGlass: see how any codebase works">
+<meta name="twitter:description" content="Codebase map, call graphs and step-by-step code flow diagrams for TypeScript & JavaScript, right in VS Code.">
+<meta name="twitter:image" content="https://littleboy9.github.io/codeglass/assets/map.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "CodeGlass",
+  "alternateName": "CodeGlass for VS Code",
+  "description": "VS Code extension that shows how a TypeScript or JavaScript codebase works: an interactive codebase map, call graphs and step-by-step code flow diagrams linked to the code. NestJS-aware. Works with Claude, GitHub Copilot, Ollama or offline.",
+  "applicationCategory": "DeveloperApplication",
+  "applicationSubCategory": "Code visualization",
+  "operatingSystem": "Windows, macOS, Linux",
+  "softwareVersion": "0.5.0",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "downloadUrl": "https://marketplace.visualstudio.com/items?itemName=littleboy.codeglass",
+  "installUrl": "https://marketplace.visualstudio.com/items?itemName=littleboy.codeglass",
+  "codeRepository": "https://github.com/LittleBoy9/codeglass",
+  "screenshot": "https://littleboy9.github.io/codeglass/assets/map.png",
+  "author": { "@type": "Person", "name": "Sounak Das", "url": "https://github.com/LittleBoy9" }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    { "@type": "Question", "name": "How do I visualize the code flow of a function in VS Code?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Install CodeGlass, right-click the function name in a TypeScript or JavaScript file, and choose Show Flow From Here. CodeGlass draws everything that function calls as a numbered, step-by-step diagram. Click any step to open that code." } },
+    { "@type": "Question", "name": "How do I see an architecture or dependency diagram of a codebase in VS Code?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Run CodeGlass: Show Codebase Map. It shows the top-level parts of your workspace and which part imports which. Click any part to zoom into its folders, files and functions." } },
+    { "@type": "Question", "name": "Does CodeGlass work offline, without AI?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. In Offline mode CodeGlass follows calls with VS Code's TypeScript language server, numbers the steps in execution order and takes descriptions from code comments and READMEs. Nothing leaves your machine." } },
+    { "@type": "Question", "name": "Does CodeGlass work on large codebases and monorepos?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. On the VS Code repository (about 17,000 files) the one-time import scan takes about 2 seconds, the index uses a few MB of memory, and each map level builds in 30 to 50 milliseconds. Monorepo packages and tsconfig path aliases are resolved." } },
+    { "@type": "Question", "name": "Which AI models does CodeGlass support?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Claude (Claude Code CLI or the Anthropic API), GitHub Copilot and other VS Code chat models, OpenAI Codex CLI, OpenCode, Gemini CLI, any OpenAI-compatible API, local models through Ollama, any command-line tool you configure, or no AI at all." } },
+    { "@type": "Question", "name": "Is CodeGlass free?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. CodeGlass is free and open source under the MIT license." } }
+  ]
+}
+</script>
+
+<style>
+:root {
+  --bg: #0b0d17;
+  --bg-2: #10132a;
+  --panel: #141834;
+  --panel-2: #1a1f42;
+  --line: rgba(148, 163, 255, 0.14);
+  --line-2: rgba(148, 163, 255, 0.26);
+  --text: #e8eaff;
+  --muted: #a3a9d6;
+  --faint: #7177a8;
+  --accent: #7c83ff;
+  --accent-2: #38bdf8;
+  --accent-3: #c084fc;
+  --good: #34d399;
+  --warn: #fbbf24;
+  --grad: linear-gradient(135deg, #6366f1 0%, #3b82f6 55%, #22d3ee 100%);
+  --grad-text: linear-gradient(100deg, #a5b4fc 0%, #7dd3fc 45%, #c4b5fd 100%);
+  --shadow: 0 30px 80px -20px rgba(15, 18, 60, 0.85), 0 0 0 1px var(--line);
+  --code-bg: #0e1124;
+  --radius: 16px;
+  --sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f7f8ff;
+  --bg-2: #eef0ff;
+  --panel: #ffffff;
+  --panel-2: #f2f4ff;
+  --line: rgba(67, 56, 202, 0.12);
+  --line-2: rgba(67, 56, 202, 0.24);
+  --text: #12142b;
+  --muted: #4b5078;
+  --faint: #7a7fa6;
+  --accent: #4f46e5;
+  --accent-2: #0284c7;
+  --accent-3: #9333ea;
+  --good: #059669;
+  --warn: #b45309;
+  --grad-text: linear-gradient(100deg, #4f46e5 0%, #0284c7 50%, #7c3aed 100%);
+  --shadow: 0 30px 70px -28px rgba(49, 46, 129, 0.35), 0 0 0 1px var(--line);
+  --code-bg: #12142b;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f7f8ff;
+    --bg-2: #eef0ff;
+    --panel: #ffffff;
+    --panel-2: #f2f4ff;
+    --line: rgba(67, 56, 202, 0.12);
+    --line-2: rgba(67, 56, 202, 0.24);
+    --text: #12142b;
+    --muted: #4b5078;
+    --faint: #7a7fa6;
+    --accent: #4f46e5;
+    --accent-2: #0284c7;
+    --accent-3: #9333ea;
+    --good: #059669;
+    --warn: #b45309;
+    --grad-text: linear-gradient(100deg, #4f46e5 0%, #0284c7 50%, #7c3aed 100%);
+    --shadow: 0 30px 70px -28px rgba(49, 46, 129, 0.35), 0 0 0 1px var(--line);
+    --code-bg: #12142b;
+    color-scheme: light;
+  }
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 16px/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+a { color: inherit; text-decoration: none; }
+img { max-width: 100%; display: block; }
+code, kbd, pre { font-family: var(--mono); }
+::selection { background: rgba(124, 131, 255, 0.35); }
+:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; border-radius: 6px; }
+
+.wrap { width: min(1180px, 100% - 32px); margin-inline: auto; }
+.section { padding: 112px 0; position: relative; }
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 8px;
+  font: 600 12px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--accent-2);
+}
+.eyebrow::before { content: ""; width: 18px; height: 1px; background: currentColor; }
+h1, h2, h3 { margin: 0; letter-spacing: -0.025em; line-height: 1.1; }
+h2 { font-size: clamp(30px, 4.2vw, 48px); font-weight: 800; margin-top: 14px; }
+.lead { color: var(--muted); font-size: clamp(16px, 1.6vw, 19px); max-width: 640px; margin: 18px 0 0; }
+.grad { background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.center { text-align: center; }
+.center .lead { margin-inline: auto; }
+
+/* Background glow */
+.bg-glow {
+  position: absolute; inset: 0 0 auto 0; height: 980px; pointer-events: none; z-index: 0; overflow: hidden;
+}
+.bg-glow::before, .bg-glow::after {
+  content: ""; position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.55;
+}
+.bg-glow::before { width: 720px; height: 520px; left: 50%; top: -220px; transform: translateX(-60%); background: radial-gradient(closest-side, rgba(99, 102, 241, 0.75), transparent); }
+.bg-glow::after { width: 560px; height: 460px; left: 58%; top: 40px; background: radial-gradient(closest-side, rgba(34, 211, 238, 0.4), transparent); }
+.grid-bg {
+  position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 30%, transparent 75%);
+  opacity: 0.6;
+}
+
+/* Nav */
+.nav {
+  position: sticky; top: 0; z-index: 50;
+  backdrop-filter: saturate(160%) blur(14px); -webkit-backdrop-filter: saturate(160%) blur(14px);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  border-bottom: 1px solid transparent; transition: border-color 0.2s;
+}
+.nav.scrolled { border-bottom-color: var(--line); }
+.nav-in { display: flex; align-items: center; gap: 28px; height: 66px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -0.01em; font-size: 17px; }
+.brand img { width: 28px; height: 28px; border-radius: 7px; }
+.nav-links { display: flex; gap: 24px; margin-left: 12px; }
+.nav-links a { color: var(--muted); font-size: 14.5px; font-weight: 500; transition: color 0.15s; }
+.nav-links a:hover { color: var(--text); }
+.nav-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.icon-btn {
+  width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px;
+  border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; transition: 0.15s;
+}
+.icon-btn:hover { color: var(--text); border-color: var(--line-2); background: var(--panel); }
+.icon-btn svg { width: 18px; height: 18px; }
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 20px;
+  border-radius: 12px; font: 600 15px/1 var(--sans); cursor: pointer; border: 1px solid transparent;
+  transition: transform 0.15s, box-shadow 0.2s, background 0.2s, border-color 0.2s; white-space: nowrap;
+}
+.btn svg { width: 18px; height: 18px; flex: none; }
+.btn-primary { background: var(--grad); color: #fff; box-shadow: 0 10px 30px -10px rgba(79, 70, 229, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 16px 40px -12px rgba(79, 70, 229, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+.btn-ghost { border-color: var(--line-2); color: var(--text); background: color-mix(in srgb, var(--panel) 60%, transparent); }
+.btn-ghost:hover { border-color: var(--accent); transform: translateY(-1px); }
+.btn-sm { height: 38px; padding: 0 14px; font-size: 14px; border-radius: 10px; }
+.stars { font: 500 12.5px/1 var(--mono); padding: 4px 7px; border-radius: 6px; background: var(--panel-2); color: var(--muted); }
+.stars:empty { display: none; }
+
+/* Hero */
+.hero { position: relative; padding: 88px 0 40px; }
+.hero > .wrap { position: relative; z-index: 1; }
+.pill {
+  display: inline-flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; border-radius: 999px;
+  border: 1px solid var(--line-2); background: color-mix(in srgb, var(--panel) 70%, transparent);
+  font-size: 13.5px; color: var(--muted); transition: border-color 0.2s;
+}
+.pill:hover { border-color: var(--accent); }
+.pill b { font: 600 11px/1 var(--mono); letter-spacing: 0.06em; color: #fff; background: var(--grad); padding: 5px 9px; border-radius: 999px; }
+.hero h1 { font-size: clamp(42px, 7vw, 84px); font-weight: 800; margin-top: 26px; letter-spacing: -0.04em; line-height: 1.02; }
+.hero .lead { font-size: clamp(17px, 1.8vw, 20.5px); max-width: 720px; margin-inline: auto; }
+.cta-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 36px; }
+
+.install {
+  margin: 30px auto 0; width: min(560px, 100%); border-radius: 14px; border: 1px solid var(--line-2);
+  background: var(--code-bg); text-align: left; overflow: hidden; box-shadow: 0 20px 50px -30px rgba(0, 0, 0, 0.8);
+}
+.install-tabs { display: flex; gap: 2px; padding: 6px 6px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.install-tabs button {
+  font: 500 12.5px/1 var(--mono); color: #8d93c4; background: none; border: 0; padding: 10px 12px; cursor: pointer;
+  border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent;
+}
+.install-tabs button[aria-selected="true"] { color: #e8eaff; border-bottom-color: #7c83ff; }
+.install-line { display: flex; align-items: center; gap: 12px; padding: 16px 14px 16px 18px; }
+.install-line code { flex: 1; font-size: 14.5px; color: #e8eaff; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.install-line code::-webkit-scrollbar { display: none; }
+.install-line .prompt { color: #7c83ff; user-select: none; margin-right: 8px; }
+.copy {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; font: 500 12.5px/1 var(--mono);
+  color: #c7cbf2; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 8px 10px; border-radius: 8px; cursor: pointer; transition: 0.15s;
+}
+.copy:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.copy svg { width: 14px; height: 14px; }
+.copy.done { color: #34d399; border-color: rgba(52, 211, 153, 0.4); }
+.install-note { margin-top: 14px; font-size: 13.5px; color: var(--faint); display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
+.install-note span { display: inline-flex; align-items: center; gap: 6px; }
+.install-note svg { width: 15px; height: 15px; color: var(--good); }
+
+/* Editor window */
+.window {
+  margin-top: 64px; border-radius: 18px; background: #1e1e1e; box-shadow: var(--shadow);
+  overflow: hidden; position: relative;
+}
+.window::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
+.titlebar { height: 40px; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: #252526; border-bottom: 1px solid #111; }
+.dots { display: flex; gap: 8px; }
+.dots i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.dots i:nth-child(2) { background: #febc2e; }
+.dots i:nth-child(3) { background: #28c840; }
+.tab {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; background: #1e1e1e;
+  color: #e5e5e5; font: 500 12.5px/1 var(--sans); border-top: 2px solid #7c83ff; margin-top: 2px;
+}
+.tab img { width: 14px; height: 14px; border-radius: 3px; }
+.titlebar .crumb { margin-left: auto; color: #8a8a8a; font: 12px/1 var(--mono); }
+.hero-shot { position: relative; }
+.hero-shot img { width: 100%; height: auto; }
+.glow-under { position: absolute; left: 10%; right: 10%; bottom: -60px; height: 120px; background: var(--grad); filter: blur(80px); opacity: 0.35; z-index: -1; }
+
+/* Works with */
+.works { padding: 56px 0 8px; }
+.works p { text-align: center; color: var(--faint); font: 500 12.5px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; margin: 0 0 22px; }
+.chips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.chip {
+  display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 70%, transparent);
+  font: 500 14px/1 var(--sans); color: var(--muted);
+}
+.chip i { width: 8px; height: 8px; border-radius: 2px; background: var(--c, var(--accent)); }
+
+/* Stats */
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-top: 56px; }
+.stat { background: var(--bg); padding: 28px 24px; }
+.stat b { display: block; font-size: clamp(28px, 3.4vw, 40px); font-weight: 800; letter-spacing: -0.03em; }
+.stat span { display: block; color: var(--muted); font-size: 14px; margin-top: 6px; line-height: 1.45; }
+.works .stats-note { margin: 16px 0 0; color: var(--faint); font: 400 13px/1.5 var(--sans); letter-spacing: 0; text-transform: none; text-align: center; }
+
+/* Features */
+.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 56px; }
+.card {
+  position: relative; border: 1px solid var(--line); border-radius: var(--radius); padding: 28px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, transparent), color-mix(in srgb, var(--panel) 55%, transparent));
+  transition: border-color 0.25s, transform 0.25s;
+  overflow: hidden;
+}
+.card::before {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: radial-gradient(400px circle at var(--mx, 50%) var(--my, 0%), rgba(124, 131, 255, 0.55), transparent 45%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0; transition: opacity 0.3s;
+}
+.card:hover { transform: translateY(-3px); }
+.card:hover::before { opacity: 1; }
+.card .ico {
+  width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: #fff;
+  background: var(--grad); box-shadow: 0 10px 24px -10px rgba(79, 70, 229, 0.8);
+}
+.card .ico svg { width: 22px; height: 22px; }
+.card h3 { font-size: 19px; margin-top: 20px; letter-spacing: -0.015em; }
+.card p { color: var(--muted); margin: 10px 0 0; font-size: 15px; }
+.card code { font-size: 13px; background: var(--panel-2); padding: 2px 6px; border-radius: 5px; color: var(--text); }
+
+/* Demo */
+.demo {
+  margin-top: 52px; display: grid; grid-template-columns: 1.35fr 1fr; border-radius: 18px; overflow: hidden;
+  background: #1e1e1e; box-shadow: var(--shadow); color: #e5e5e5;
+}
+.demo-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 18px 22px; border-bottom: 1px solid #2c2c2c; flex-wrap: wrap; }
+.demo-head h3 { font-size: 16px; letter-spacing: -0.01em; }
+.tag { font: 500 11.5px/1 var(--sans); padding: 5px 9px; border-radius: 999px; background: #333; color: #ccc; }
+.tag.route { background: rgba(124, 131, 255, 0.18); color: #c7cbff; font-family: var(--mono); }
+.demo-tools { margin-left: auto; display: flex; gap: 6px; }
+.demo-tools button {
+  height: 32px; min-width: 34px; padding: 0 10px; border-radius: 7px; border: 1px solid #3a3a3a; background: #2b2b2b;
+  color: #ddd; font: 600 13px/1 var(--sans); cursor: pointer; transition: 0.15s;
+}
+.demo-tools button:hover { background: #363636; border-color: #555; }
+.demo-canvas { position: relative; padding: 18px; border-right: 1px solid #2c2c2c; min-width: 0; }
+.demo-canvas svg { width: 100%; height: auto; display: block; }
+.demo-hint { position: absolute; left: 22px; bottom: 14px; font: 12px/1 var(--mono); color: #777; }
+.demo-hint kbd { border: 1px solid #444; border-bottom-width: 2px; border-radius: 4px; padding: 2px 5px; color: #bbb; font-size: 11px; }
+.node { cursor: pointer; }
+.node rect.box { fill: #262a33; stroke: #3a3f4b; stroke-width: 1; transition: stroke 0.25s, fill 0.25s; }
+.node.lib rect.box { stroke-dasharray: 4 3; }
+.node text { font-family: var(--mono); }
+.node .t1 { font: 600 12px var(--sans); fill: #e9e9ef; }
+.node .t2 { font-size: 10.5px; fill: #9a9fb0; }
+.node .num { font: 700 10.5px var(--sans); fill: #111; }
+.node circle { fill: #c9cce0; transition: fill 0.25s; }
+.node.active rect.box { stroke: #8b91ff; stroke-width: 2; fill: #2c3150; }
+.node.active circle { fill: #8b91ff; }
+.node.future { opacity: 0.45; }
+.node { transition: opacity 0.3s; }
+.edge path { fill: none; stroke: #6b6f7d; stroke-width: 1.4; transition: stroke 0.25s, opacity 0.3s; }
+.edge.pipeline path { stroke: #5b8cff; }
+.edge.impl path { stroke-dasharray: 5 4; }
+.edge text { font: 10px var(--mono); fill: #8f94a8; }
+.edge.future { opacity: 0.3; }
+.edge.hot path { stroke: #a5abff; stroke-width: 2; }
+.edge.hot.pipeline path { stroke: #7aa7ff; }
+.demo-side { padding: 22px; display: flex; flex-direction: column; min-width: 0; }
+.demo-side .label { font: 600 11px/1 var(--sans); letter-spacing: 0.12em; color: #8a8a8a; }
+.step-card { margin-top: 16px; }
+.step-card .row { display: flex; align-items: center; gap: 10px; }
+.step-card .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #8b91ff; color: #111; font: 700 12px/1 var(--sans); flex: none; }
+.step-card h4 { margin: 0; font-size: 17px; letter-spacing: -0.01em; color: #f2f2f6; }
+.step-card .badge { display: inline-block; margin-top: 10px; font: 500 11.5px/1 var(--sans); padding: 5px 9px; border-radius: 999px; border: 1px solid #444; color: #ccc; }
+.step-card p { color: #c4c6d0; font-size: 14.5px; margin: 12px 0 0; line-height: 1.6; }
+.step-card .loc { margin-top: 12px; font: 12.5px var(--mono); color: #9aa0b8; display: inline-flex; align-items: center; gap: 6px; }
+.step-card .loc svg { width: 14px; height: 14px; }
+.progress { margin-top: auto; padding-top: 22px; display: flex; gap: 6px; }
+.progress i { flex: 1; height: 4px; border-radius: 4px; background: #333; transition: background 0.3s; cursor: pointer; }
+.progress i.on { background: linear-gradient(90deg, #6366f1, #22d3ee); }
+.demo-caption { margin-top: 16px; text-align: center; color: var(--faint); font-size: 13.5px; }
+.demo-caption a { color: var(--accent); }
+
+/* Levels */
+.levels { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 30px; }
+.levels span { font: 500 14px/1 var(--mono); padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel); }
+.levels svg { width: 16px; height: 16px; color: var(--faint); }
+.gallery { margin-top: 44px; }
+.gallery-tabs { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.gallery-tabs button {
+  font: 600 14px/1 var(--sans); padding: 11px 16px; border-radius: 10px; border: 1px solid var(--line);
+  background: transparent; color: var(--muted); cursor: pointer; transition: 0.15s;
+}
+.gallery-tabs button:hover { color: var(--text); border-color: var(--line-2); }
+.gallery-tabs button[aria-selected="true"] { color: var(--text); background: var(--panel); border-color: var(--accent); }
+.gallery .window { margin-top: 26px; }
+.gallery figcaption { text-align: center; color: var(--muted); font-size: 15px; margin-top: 18px; }
+
+/* Split sections */
+.split { display: grid; grid-template-columns: 1fr 1.15fr; gap: 64px; align-items: center; }
+.split.rev { grid-template-columns: 1.15fr 1fr; }
+.split.rev > :first-child { order: 2; }
+.list { list-style: none; padding: 0; margin: 28px 0 0; display: grid; gap: 16px; }
+.list li { display: grid; grid-template-columns: 26px 1fr; gap: 12px; color: var(--muted); font-size: 15.5px; }
+.list li b { color: var(--text); font-weight: 600; }
+.list li code { font-size: 13px; background: var(--panel-2); padding: 2px 6px; border-radius: 5px; color: var(--text); }
+.check { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.check svg { width: 15px; height: 15px; }
+.shot { border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); background: #1e1e1e; }
+
+/* Providers */
+.providers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 48px; }
+.prov {
+  border: 1px solid var(--line); border-radius: 14px; padding: 18px; background: color-mix(in srgb, var(--panel) 75%, transparent);
+  transition: border-color 0.2s, transform 0.2s;
+}
+.prov:hover { border-color: var(--line-2); transform: translateY(-2px); }
+.prov b { display: block; font-size: 15px; }
+.prov span { display: block; font-size: 13px; color: var(--faint); margin-top: 6px; }
+.prov.local { border-color: color-mix(in srgb, var(--good) 45%, transparent); }
+.prov.local span { color: var(--good); }
+.privacy {
+  margin-top: 28px; display: flex; gap: 14px; align-items: flex-start; padding: 18px 20px; border-radius: 14px;
+  border: 1px solid var(--line); background: var(--bg-2); color: var(--muted); font-size: 15px;
+}
+.privacy svg { width: 22px; height: 22px; color: var(--good); flex: none; margin-top: 1px; }
+.privacy b { color: var(--text); }
+
+/* Steps */
+.how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 52px; counter-reset: how; }
+.how-step { padding: 26px; border-radius: var(--radius); border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 70%, transparent); position: relative; }
+.how-step::before {
+  counter-increment: how; content: "0" counter(how); font: 600 13px/1 var(--mono); color: var(--accent-2);
+  display: inline-block; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line-2);
+}
+.how-step h3 { font-size: 18px; margin-top: 18px; }
+.how-step p { color: var(--muted); font-size: 15px; margin: 10px 0 0; }
+.how-step code { font-size: 13px; background: var(--panel-2); padding: 2px 6px; border-radius: 5px; color: var(--text); }
+
+/* Quick start */
+.qs { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 48px; }
+.term { border-radius: 14px; background: var(--code-bg); border: 1px solid var(--line-2); overflow: hidden; color: #d7daf7; }
+.term-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); font: 500 12px/1 var(--mono); color: #8d93c4; }
+.term-head .dots i { width: 10px; height: 10px; }
+.term pre { margin: 0; padding: 18px 20px; font-size: 13.5px; line-height: 1.85; overflow-x: auto; }
+.term .c { color: #6e74a8; }
+.term .k { color: #7dd3fc; }
+.term .s { color: #c4b5fd; }
+.keys { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.keys td { padding: 12px 18px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); vertical-align: top; }
+.keys tr:last-child td { border-bottom: 0; }
+.keys td:first-child { white-space: nowrap; width: 1%; }
+.keys kbd {
+  font: 500 12px/1 var(--mono); padding: 4px 7px; border-radius: 6px; border: 1px solid #3b4170; border-bottom-width: 2px;
+  background: #171b38; color: #e8eaff;
+}
+
+/* FAQ */
+.faq { max-width: 820px; margin: 48px auto 0; display: grid; gap: 12px; }
+.faq details { border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--panel) 70%, transparent); transition: border-color 0.2s; }
+.faq details[open] { border-color: var(--line-2); }
+.faq summary {
+  list-style: none; cursor: pointer; padding: 20px 22px; font-weight: 600; font-size: 16.5px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; font: 400 22px/1 var(--mono); color: var(--accent); transition: transform 0.2s; }
+.faq details[open] summary::after { transform: rotate(45deg); }
+.faq details p { margin: 0; padding: 0 22px 22px; color: var(--muted); font-size: 15.5px; }
+.faq code { font-size: 13px; background: var(--panel-2); padding: 2px 6px; border-radius: 5px; color: var(--text); }
+
+/* Final CTA */
+.final {
+  margin-top: 24px; border-radius: 24px; padding: 72px 32px; text-align: center; position: relative; overflow: hidden;
+  border: 1px solid var(--line-2); background: radial-gradient(ellipse at top, color-mix(in srgb, var(--accent) 22%, var(--bg)), var(--bg) 70%);
+}
+.final h2 { font-size: clamp(30px, 4.6vw, 54px); }
+.final .install { margin-top: 30px; }
+
+footer { padding: 48px 0 56px; color: var(--faint); font-size: 14px; border-top: 1px solid var(--line); margin-top: 112px; }
+.foot { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.foot nav { display: flex; gap: 20px; flex-wrap: wrap; margin-left: auto; }
+.foot a:hover { color: var(--text); }
+
+/* Reveal */
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.7s ease, transform 0.7s ease; }
+.reveal.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+/* Responsive */
+@media (max-width: 1080px) {
+  .stats { grid-template-columns: repeat(3, 1fr); }
+  .providers { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 920px) {
+  .nav-links { display: none; }
+  .features, .how { grid-template-columns: 1fr 1fr; }
+  .demo { grid-template-columns: 1fr; }
+  .demo-canvas { border-right: 0; border-bottom: 1px solid #2c2c2c; }
+  .split, .split.rev { grid-template-columns: 1fr; gap: 40px; }
+  .split.rev > :first-child { order: 0; }
+  .qs { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .section { padding: 80px 0; }
+  .hero { padding-top: 56px; }
+  .features, .how { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: 1fr 1fr; }
+  .stat:last-child { grid-column: 1 / -1; }
+  .providers { grid-template-columns: 1fr 1fr; }
+  .titlebar .crumb, .nav-right .btn-ghost .label { display: none; }
+  .window { margin-top: 44px; border-radius: 12px; }
+  .demo-hint { display: none; }
+  .btn { height: 44px; }
+  .final { padding: 56px 20px; }
+  .install-line { padding: 14px 10px 14px 14px; gap: 8px; }
+  .install-line code { font-size: 12.5px; }
+  .install-line .prompt, .copy span { display: none; }
+  .copy { padding: 9px; }
+  .pill { font-size: 12.5px; }
+}
+</style>
+</head>
+<body>
+
+<header class="nav" id="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="#top" aria-label="CodeGlass home"><img src="assets/icon.png" alt="" width="28" height="28">CodeGlass</a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#demo">Demo</a>
+      <a href="#nestjs">NestJS</a>
+      <a href="#ai">AI providers</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="nav-right">
+      <button class="icon-btn" id="theme" type="button" aria-label="Toggle light and dark theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/LittleBoy9/codeglass" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.47.11-3.06 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.77.11 3.06.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
+        <span class="label">GitHub</span><span class="stars" data-stars></span>
+      </a>
+      <a class="btn btn-primary btn-sm" href="https://marketplace.visualstudio.com/items?itemName=littleboy.codeglass" target="_blank" rel="noopener">Install</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- Hero -->
+  <section class="hero">
+    <div class="bg-glow" aria-hidden="true"></div>
+    <div class="grid-bg" aria-hidden="true"></div>
+    <div class="wrap center">
+      <a class="pill" href="https://github.com/LittleBoy9/codeglass/blob/main/CHANGELOG.md" target="_blank" rel="noopener"><b>v0.5.0</b> Built for huge repos: map levels in 30–50 ms →</a>
+      <h1>See how any<br><span class="grad">codebase works.</span></h1>
+      <p class="lead">A zoomable map of your TypeScript and JavaScript project, and step-by-step flow diagrams for any feature, right in VS Code. Every box links to the exact line of code.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://marketplace.visualstudio.com/items?itemName=littleboy.codeglass" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 2.3 9.4 9.8 4.5 6.1 2.5 7.1v9.8l2 1 4.9-3.7 8.2 7.5 3.9-1.9V4.2l-3.9-1.9zM4.6 14.6V9.4L7.2 12l-2.6 2.6zm12.9 2.3L12 12l5.5-4.9v9.8z"/></svg>
+          Install for VS Code
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/LittleBoy9/codeglass" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>
+          Star on GitHub
+        </a>
+      </div>
+
+      <div class="install" data-install>
+        <div class="install-tabs" role="tablist" aria-label="Install method">
+          <button role="tab" aria-selected="true" data-cmd="ext install littleboy.codeglass" data-prompt="⌘P">Quick Open</button>
+          <button role="tab" aria-selected="false" data-cmd="code --install-extension littleboy.codeglass" data-prompt="$">Terminal</button>
+        </div>
+        <div class="install-line">
+          <code><span class="prompt">⌘P</span><span data-cmd-text>ext install littleboy.codeglass</span></code>
+          <button class="copy" type="button" data-copy aria-label="Copy install command">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span>Copy</span>
+          </button>
+        </div>
+      </div>
+      <div class="install-note">
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Free &amp; open source</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>No account</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Works fully offline</span>
+      </div>
+
+      <div class="window reveal" style="--d:0">
+        <div class="titlebar">
+          <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="tab"><img src="assets/icon.png" alt="">CodeGlass: src</div>
+          <div class="crumb">sample-nest › src</div>
+        </div>
+        <div class="hero-shot">
+          <img src="assets/map.png" width="1400" height="820" alt="CodeGlass codebase map of a NestJS app: API routes, notifications, main.ts, app.module, auth, users and common, with arrows for imports and an AI description of each part" fetchpriority="high">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Works with -->
+  <section class="works">
+    <div class="wrap">
+      <p>Works with any TypeScript or JavaScript project</p>
+      <div class="chips">
+        <span class="chip" style="--c:#3178c6"><i></i>TypeScript</span>
+        <span class="chip" style="--c:#f7df1e"><i></i>JavaScript</span>
+        <span class="chip" style="--c:#61dafb"><i></i>React</span>
+        <span class="chip" style="--c:#a3a3a3"><i></i>Next.js</span>
+        <span class="chip" style="--c:#e0234e"><i></i>NestJS</span>
+        <span class="chip" style="--c:#8cc84b"><i></i>Node.js</span>
+        <span class="chip" style="--c:#9ca3af"><i></i>Express</span>
+        <span class="chip" style="--c:#7c83ff"><i></i>Monorepos</span>
+      </div>
+
+      <div class="stats reveal">
+        <div class="stat"><b class="grad">~2 s</b><span>to index 17,000 files, once</span></div>
+        <div class="stat"><b class="grad">30–50 ms</b><span>to open any level of the map</span></div>
+        <div class="stat"><b class="grad">~3 MB</b><span>of memory for the whole index</span></div>
+        <div class="stat"><b class="grad">80 KB</b><span>loaded when VS Code starts it</span></div>
+        <div class="stat"><b class="grad">0 bytes</b><span>leave your machine in offline mode</span></div>
+      </div>
+      <p class="stats-note">Measured on the VS Code repository itself: 16,800 source files, 180,000 imports.</p>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section class="section" id="features">
+    <div class="wrap">
+      <div class="center">
+        <span class="eyebrow">Features</span>
+        <h2>Understand code you <span class="grad">didn't write</span>.</h2>
+        <p class="lead">Inherited a repo? Reviewing AI-written code? Onboarding onto a monorepo? CodeGlass turns the structure and the flow into pictures you can click.</p>
+      </div>
+      <div class="features">
+        <article class="card reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg></div>
+          <h3>Zoomable codebase map</h3>
+          <p>An architecture diagram of your workspace that draws itself. Arrows show which part imports which. Click to go from folders to files to functions.</p>
+        </article>
+        <article class="card reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="5" rx="1.2"/><rect x="2.5" y="16.5" width="7" height="5" rx="1.2"/><rect x="14.5" y="16.5" width="7" height="5" rx="1.2"/><path d="M12 7.5v3.5M6 16.5V14a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v2.5"/></svg></div>
+          <h3>Step-by-step flow diagrams</h3>
+          <p>Ask "how does login work?" or right-click a function → <code>Show Flow From Here</code>. Get the call graph, numbered in execution order, with ← / → to step through.</p>
+        </article>
+        <article class="card reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18-6-6 6-6M15 6l6 6-6 6"/></svg></div>
+          <h3>Every box is real code</h3>
+          <p>Click a box to open the function, click an arrow to open the line where the call happens. Built on VS Code's TypeScript language server, so nothing is made up.</p>
+        </article>
+        <article class="card reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 3 7l9 5 9-5-9-5z"/><path d="m3 17 9 5 9-5M3 12l9 5 9-5"/></svg></div>
+          <h3>NestJS-aware</h3>
+          <p>Routes, guards, interceptors and pipes in request order, Passport strategies, DI by interface or token, events, Bull/BullMQ queues and microservice messages.</p>
+        </article>
+        <article class="card reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M3 12h3M18 12h3M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/><circle cx="12" cy="12" r="3.5"/></svg></div>
+          <h3>Any AI, or none</h3>
+          <p>Claude, Copilot, Codex, Gemini, Ollama, any OpenAI-compatible API, or your own command. Or offline: steps follow the call order, descriptions come from your comments.</p>
+        </article>
+        <article class="card reveal">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></div>
+          <h3>Fast on huge monorepos</h3>
+          <p>No work at startup, one quick import scan, levels built on demand. Resolves <code>tsconfig</code> path aliases and workspace packages, and respects your excludes.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Demo -->
+  <section class="section" id="demo" style="padding-top:24px">
+    <div class="wrap">
+      <div class="center">
+        <span class="eyebrow">Try it</span>
+        <h2>Step through a <span class="grad">real flow</span>.</h2>
+        <p class="lead">This is what CodeGlass draws for <code style="font-size:.9em">POST /api/auth/login</code> in the sample NestJS app: the guard's Passport strategy, the service calls, the interface resolved to its implementation, the interceptor, then the handler.</p>
+      </div>
+
+      <div class="demo reveal" id="flowDemo" tabindex="0" aria-label="Interactive flow demo. Use the left and right arrow keys to step through.">
+        <div class="demo-head">
+          <h3>Email and password login</h3>
+          <span class="tag route">POST /api/auth/login</span>
+          <span class="tag">8 steps</span>
+          <div class="demo-tools">
+            <button type="button" data-prev aria-label="Previous step">◀</button>
+            <button type="button" data-next aria-label="Next step">▶</button>
+            <button type="button" data-play aria-label="Play or pause">Pause</button>
+          </div>
+        </div>
+        <div class="demo-canvas">
+          <svg viewBox="0 0 740 450" role="img" aria-label="Call graph of the login flow">
+            <defs>
+              <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7d8293"/></marker>
+              <marker id="ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6a96ff"/></marker>
+            </defs>
+            <g id="edges"></g>
+            <g id="nodes"></g>
+          </svg>
+          <div class="demo-hint"><kbd>←</kbd> <kbd>→</kbd> step · click a box</div>
+        </div>
+        <aside class="demo-side" aria-live="polite">
+          <div class="label">STEP</div>
+          <div class="step-card">
+            <div class="row"><span class="n" data-s-n>1</span><h4 data-s-title></h4></div>
+            <span class="badge" data-s-badge></span>
+            <p data-s-text></p>
+            <span class="loc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg><span data-s-loc></span></span>
+          </div>
+          <div class="progress" data-progress></div>
+        </aside>
+      </div>
+      <p class="demo-caption">The code is in <a href="https://github.com/LittleBoy9/codeglass/tree/main/sample-nest" target="_blank" rel="noopener">sample-nest/</a>. In the editor, each step opens its file at that line.</p>
+    </div>
+  </section>
+
+  <!-- Levels / gallery -->
+  <section class="section" style="padding-top:24px">
+    <div class="wrap">
+      <div class="center">
+        <span class="eyebrow">Zoom in</span>
+        <h2>From the whole repo to <span class="grad">one line</span>.</h2>
+        <p class="lead">Start with the big picture and click your way down. A breadcrumb always takes you back out.</p>
+      </div>
+      <div class="levels reveal" aria-label="Zoom levels">
+        <span>codebase</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        <span>folders</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        <span>files</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        <span>functions</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        <span>step-by-step flow</span>
+      </div>
+      <figure class="gallery reveal" style="margin-inline:0">
+        <div class="gallery-tabs" role="tablist" aria-label="Screenshots">
+          <button role="tab" aria-selected="true" data-shot="map">Codebase map</button>
+          <button role="tab" aria-selected="false" data-shot="register">Feature flow</button>
+          <button role="tab" aria-selected="false" data-shot="login">Request pipeline</button>
+          <button role="tab" aria-selected="false" data-shot="controller">API routes</button>
+        </div>
+        <div class="window">
+          <div class="titlebar">
+            <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="tab"><img src="assets/icon.png" alt=""><span data-shot-title>CodeGlass: src</span></div>
+          </div>
+          <img data-shot-img src="assets/map.png" width="1400" height="820" loading="lazy" alt="CodeGlass codebase map">
+        </div>
+        <figcaption data-shot-caption>The map of a NestJS app. Each part gets a one-line description from your AI, or from READMEs and comments when offline.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- NestJS -->
+  <section class="section" id="nestjs">
+    <div class="wrap split">
+      <div class="reveal">
+        <span class="eyebrow">NestJS</span>
+        <h2>Knows how <span class="grad">Nest</span> really runs.</h2>
+        <p class="lead">Static call graphs stop at decorators and DI. CodeGlass follows the framework, so a route's flow shows everything that runs for it.</p>
+        <ul class="list">
+          <li><span class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span><b>Routes as entry points.</b> <code>@Get</code>/<code>@Post</code> with your global prefix, even when paths are constants like <code>RouteKey.Users</code>.</span></li>
+          <li><span class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span><b>The request pipeline, in order.</b> Guards → interceptors → pipes → handler, with <code>AuthGuard('jwt')</code> followed into your Passport strategy.</span></li>
+          <li><span class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span><b>Dependency injection.</b> Calls through an interface or <code>@Inject(TOKEN)</code> lead to the class that implements it.</span></li>
+          <li><span class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span><b>Events, queues, messages.</b> <code>emit()</code> → <code>@OnEvent</code>, <code>queue.add()</code> → <code>@Process</code>, <code>client.send()</code> → <code>@MessagePattern</code>.</span></li>
+        </ul>
+      </div>
+      <div class="shot reveal"><img src="assets/register.png" width="1400" height="820" loading="lazy" alt="A NestJS registration flow: interceptor, validation pipe, controller, service, event listener and queue worker, numbered and explained step by step"></div>
+    </div>
+  </section>
+
+  <!-- AI -->
+  <section class="section" id="ai" style="padding-top:24px">
+    <div class="wrap">
+      <div class="center">
+        <span class="eyebrow">AI providers</span>
+        <h2>Bring <span class="grad">your own AI</span>. Or don't.</h2>
+        <p class="lead">Pick what you already use the first time you open CodeGlass. Change it any time with <code style="font-size:.9em">CodeGlass: Choose AI Provider…</code></p>
+      </div>
+      <div class="providers reveal">
+        <div class="prov local"><b>Offline</b><span>Stays on your machine</span></div>
+        <div class="prov local"><b>Ollama</b><span>Stays on your machine</span></div>
+        <div class="prov"><b>Claude Code</b><span>Your Claude login</span></div>
+        <div class="prov"><b>GitHub Copilot</b><span>Any VS Code chat model</span></div>
+        <div class="prov"><b>Anthropic API</b><span>Your API key</span></div>
+        <div class="prov"><b>OpenAI-compatible</b><span>OpenAI, OpenRouter, Groq…</span></div>
+        <div class="prov"><b>Codex CLI</b><span>Your OpenAI login</span></div>
+        <div class="prov"><b>Gemini CLI</b><span>Your Google login</span></div>
+        <div class="prov"><b>OpenCode</b><span>Its configured provider</span></div>
+        <div class="prov"><b>Custom command</b><span>Anything that reads stdin</span></div>
+      </div>
+      <div class="privacy reveal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+        <span><b>Your code, your call.</b> Only the functions in the flow you asked about go to the provider you chose, never the whole project. API keys live in VS Code's secret storage. If the AI fails or times out, you get the offline view and a note saying why.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- How it works -->
+  <section class="section" style="padding-top:24px">
+    <div class="wrap">
+      <div class="center">
+        <span class="eyebrow">How it works</span>
+        <h2>Static analysis first. <span class="grad">AI second.</span></h2>
+      </div>
+      <div class="how">
+        <div class="how-step reveal"><h3>Find the entry point</h3><p>Your question becomes search terms (<code>login</code>, <code>auth</code>, <code>token</code>…). CodeGlass searches symbols and NestJS routes, preferring where requests start.</p></div>
+        <div class="how-step reveal"><h3>Follow the real calls</h3><p>It walks outgoing calls through VS Code's call hierarchy, adding what that can't see: Nest pipelines, interface implementations, events and queues.</p></div>
+        <div class="how-step reveal"><h3>Explain, safely</h3><p>The model orders and explains the steps, but can only refer to boxes that exist in the real graph. Anything else is dropped, so a click always lands on real code.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quick start -->
+  <section class="section" style="padding-top:24px">
+    <div class="wrap">
+      <div class="center">
+        <span class="eyebrow">Quick start</span>
+        <h2>Up and running in <span class="grad">a minute</span>.</h2>
+      </div>
+      <div class="qs">
+        <div class="term reveal">
+          <div class="term-head"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>Command Palette</div>
+<pre><span class="c"># 1. install</span>
+<span class="k">code</span> --install-extension <span class="s">littleboy.codeglass</span>
+
+<span class="c"># 2. open any TS/JS project, then run</span>
+<span class="k">CodeGlass:</span> Show Codebase Map
+<span class="k">CodeGlass:</span> Explain a Feature Flow… <span class="s">"How does checkout work?"</span>
+
+<span class="c"># 3. or right-click any function</span>
+<span class="k">→</span> Show Flow From Here</pre>
+        </div>
+        <div class="term reveal">
+          <div class="term-head"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>In the graph</div>
+          <table class="keys">
+            <tr><td><kbd>Click</kbd></td><td>Open the function, or go one level deeper in the map</td></tr>
+            <tr><td><kbd>Click arrow</kbd></td><td>Open the line where the call, import or event happens</td></tr>
+            <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Step through the flow in order</td></tr>
+            <tr><td><kbd>⌘/Ctrl</kbd> + scroll</td><td>Zoom; drag or scroll to pan</td></tr>
+            <tr><td><kbd>F</kbd></td><td>Fit to view</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="section" id="faq" style="padding-top:24px">
+    <div class="wrap">
+      <div class="center">
+        <span class="eyebrow">FAQ</span>
+        <h2>Questions, <span class="grad">answered</span>.</h2>
+      </div>
+      <div class="faq">
+        <details class="reveal"><summary>How do I visualize the code flow of a function in VS Code?</summary><p>Install CodeGlass, right-click the function name in a TypeScript or JavaScript file and choose <b>Show Flow From Here</b>. CodeGlass draws everything that function calls as a numbered, step-by-step diagram. Click any step to open that code.</p></details>
+        <details class="reveal"><summary>How do I get an architecture or dependency diagram of my codebase?</summary><p>Run <b>CodeGlass: Show Codebase Map</b>. Each level is a dependency graph of the parts inside a folder: arrows show which folder or file imports which, and thicker arrows mean more imports. Click a part to see inside it.</p></details>
+        <details class="reveal"><summary>Does it work without AI?</summary><p>Yes. Offline mode uses VS Code's TypeScript language server to follow calls, numbers the steps in execution order, and takes descriptions from your doc comments and READMEs. Nothing leaves your machine.</p></details>
+        <details class="reveal"><summary>Will it slow down VS Code on a big repo?</summary><p>No. Nothing runs at startup. The first scan happens when you first open the map: about 2 seconds for the 17,000-file VS Code repository, using a few MB of memory. File changes are applied in batches, and flows have a time limit so a busy language server can't hang them.</p></details>
+        <details class="reveal"><summary>Does it work with React, Next.js or Express?</summary><p>Yes, with any TypeScript or JavaScript code, including <code>.tsx</code>/<code>.jsx</code>. NestJS gets extra support for routes, guards, DI, events and queues. Vue and Svelte single-file components aren't analysed yet.</p></details>
+        <details class="reveal"><summary>How is this different from Madge or dependency-cruiser?</summary><p>Those are command-line tools that output a module dependency graph as an image or report. CodeGlass is interactive and lives in your editor: you go from a map of the whole codebase down to individual functions and their step-by-step call flows, and every box opens the code.</p></details>
+        <details class="reveal"><summary>Does CodeGlass send my code anywhere?</summary><p>Only to the AI provider you choose, and only the functions in the flow you asked about. With Offline or Ollama, nothing leaves your computer. In Restricted Mode, a repository can't change which command runs or where code is sent.</p></details>
+        <details class="reveal"><summary>Is it free?</summary><p>Yes, free and open source under the MIT license. If you use a paid AI API, that provider's normal pricing applies.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Final CTA -->
+  <section class="wrap">
+    <div class="final reveal">
+      <h2>Stop guessing.<br><span class="grad">Start seeing.</span></h2>
+      <p class="lead">Open the map of your project in the next minute.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://marketplace.visualstudio.com/items?itemName=littleboy.codeglass" target="_blank" rel="noopener">Install for VS Code</a>
+        <a class="btn btn-ghost" href="https://github.com/LittleBoy9/codeglass" target="_blank" rel="noopener">View source</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <a class="brand" href="#top"><img src="assets/icon.png" alt="" width="24" height="24">CodeGlass</a>
+    <span>MIT licensed · Made by <a href="https://github.com/LittleBoy9" target="_blank" rel="noopener">@LittleBoy9</a></span>
+    <nav aria-label="Footer">
+      <a href="https://marketplace.visualstudio.com/items?itemName=littleboy.codeglass" target="_blank" rel="noopener">Marketplace</a>
+      <a href="https://github.com/LittleBoy9/codeglass" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/LittleBoy9/codeglass/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+      <a href="https://github.com/LittleBoy9/codeglass/issues" target="_blank" rel="noopener">Report an issue</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
+
+  // Theme: system by default, remembered once toggled.
+  const root = document.documentElement;
+  const saved = store.get('cg-theme');
+  if (saved) root.dataset.theme = saved;
+  $('#theme').addEventListener('click', () => {
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : !matchMedia('(prefers-color-scheme: light)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+    store.set('cg-theme', root.dataset.theme);
+  });
+
+  // Nav border on scroll
+  const nav = $('#nav');
+  addEventListener('scroll', () => nav.classList.toggle('scrolled', scrollY > 8), { passive: true });
+
+  // Install tabs + copy
+  $$('[data-install]').forEach((box) => {
+    const text = $('[data-cmd-text]', box);
+    const prompt = $('.prompt', box);
+    $$('[role="tab"]', box).forEach((tab) => tab.addEventListener('click', () => {
+      $$('[role="tab"]', box).forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+      text.textContent = tab.dataset.cmd;
+      prompt.textContent = tab.dataset.prompt;
+    }));
+    const btn = $('[data-copy]', box);
+    btn.addEventListener('click', async () => {
+      const value = text.textContent;
+      try { await navigator.clipboard.writeText(value); }
+      catch {
+        const ta = document.createElement('textarea');
+        ta.value = value; document.body.append(ta); ta.select();
+        try { document.execCommand('copy'); } catch {}
+        ta.remove();
+      }
+      btn.classList.add('done'); $('span', btn).textContent = 'Copied';
+      setTimeout(() => { btn.classList.remove('done'); $('span', btn).textContent = 'Copy'; }, 1600);
+    });
+  });
+
+  // Card spotlight follows the cursor
+  $$('.card').forEach((card) => card.addEventListener('pointermove', (e) => {
+    const r = card.getBoundingClientRect();
+    card.style.setProperty('--mx', `${e.clientX - r.left}px`);
+    card.style.setProperty('--my', `${e.clientY - r.top}px`);
+  }));
+
+  // Reveal on scroll
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
+    entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
+  }, { rootMargin: '0px 0px -8% 0px' }) : null;
+  $$('.reveal').forEach((el) => (io ? io.observe(el) : el.classList.add('in')));
+
+  // GitHub stars (best effort; hidden if the API is unavailable)
+  fetch('https://api.github.com/repos/LittleBoy9/codeglass').then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (d && typeof d.stargazers_count === 'number' && d.stargazers_count > 0) {
+      const n = d.stargazers_count;
+      $$('[data-stars]').forEach((el) => (el.textContent = n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n)));
+    }
+  }).catch(() => {});
+
+  // Screenshot gallery
+  const shots = {
+    map: ['CodeGlass: src', 'CodeGlass codebase map of a NestJS app', 'The map of a NestJS app. Each part gets a one-line description from your AI, or from READMEs and comments when offline.'],
+    register: ['CodeGlass: New user registration', 'Registration flow with numbered steps and explanations', 'A feature flow: interceptor, pipe, controller, service, then the event listener and queue worker it triggers, numbered and explained.'],
+    login: ['CodeGlass: POST /api/auth/login', 'Login request pipeline from guard to handler', 'A route’s request pipeline: the guard’s Passport strategy, the interceptor, then the handler and everything it calls.'],
+    controller: ['CodeGlass: AuthController', 'API routes of a controller', 'The API routes level: controllers, then routes, then each route’s full request flow.'],
+  };
+  const gImg = $('[data-shot-img]'), gTitle = $('[data-shot-title]'), gCap = $('[data-shot-caption]');
+  $$('[data-shot]').forEach((tab) => tab.addEventListener('click', () => {
+    $$('[data-shot]').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+    const [title, alt, cap] = shots[tab.dataset.shot];
+    gImg.src = `assets/${tab.dataset.shot}.png`; gImg.alt = alt; gTitle.textContent = title; gCap.textContent = cap;
+  }));
+
+  // ---------------------------------------------------------------------------
+  // Flow demo: the real POST /api/auth/login flow of sample-nest/
+  const W = 220, H = 50, NS = 'http://www.w3.org/2000/svg';
+  const nodes = [
+    { id: 'strategy', x: 20, y: 20, name: 'LocalStrategy.validate', sub: 'Passport "local" strategy', hue: '#e0a03a' },
+    { id: 'validateUser', x: 270, y: 20, name: 'AuthService.validateUser', sub: 'auth.service.ts:13', hue: '#e0526b' },
+    { id: 'findByEmail', x: 270, y: 120, name: 'UsersService.findByEmail', sub: 'users.service.ts:15', hue: '#4f8cff' },
+    { id: 'checkPassword', x: 520, y: 120, name: 'UsersService.checkPassword', sub: 'users.service.ts:19', hue: '#4f8cff' },
+    { id: 'repo', x: 270, y: 220, name: 'InMemoryUserRepository', sub: 'Implementation · findByEmail', hue: '#c25bd6' },
+    { id: 'interceptor', x: 20, y: 290, name: 'LoggingInterceptor', sub: 'Interceptor · intercept', hue: '#36b37e' },
+    { id: 'controller', x: 20, y: 380, name: 'AuthController.login', sub: 'POST /api/auth/login', hue: '#e0526b' },
+    { id: 'sign', x: 270, y: 380, name: 'AuthService.login', sub: 'auth.service.ts:20', hue: '#e0526b' },
+  ];
+  const steps = [
+    { node: 'strategy', title: 'Check email and password', badge: 'Passport "local" strategy', loc: 'src/auth/local.strategy.ts:13', text: 'LocalAuthGuard on the route hands the request to Passport’s local strategy. Its validate() receives the email and password from the request body.' },
+    { node: 'validateUser', title: 'Validate the credentials', badge: 'Service', loc: 'src/auth/auth.service.ts:13', text: 'Looks the user up by email and checks the password. Returns the user on success. On null, the strategy throws UnauthorizedException and the request ends with a 401.' },
+    { node: 'findByEmail', title: 'Find the user by email', badge: 'Service', loc: 'src/users/users.service.ts:15', text: 'Delegates to the injected UserRepository. UsersService doesn’t know how users are stored.' },
+    { node: 'repo', title: 'Load the user from storage', badge: 'Implementation', loc: 'src/users/user.repository.ts:18', text: 'UserRepository is an interface injected by token. CodeGlass follows the call to the class that implements it: an in-memory map in this sample.' },
+    { node: 'checkPassword', title: 'Compare password hashes', badge: 'Service', loc: 'src/users/users.service.ts:19', text: 'Hashes the submitted password and compares it with the stored hash.' },
+    { node: 'interceptor', title: 'Time the request', badge: 'Interceptor', loc: 'src/common/logging.interceptor.ts:6', text: 'Once the guard has passed, the controller’s LoggingInterceptor wraps the handler and logs how long the request took.' },
+    { node: 'controller', title: 'Handle the login request', badge: 'POST /api/auth/login', loc: 'src/auth/auth.controller.ts:19', text: 'Runs only after the guard succeeded. Passport has already put the validated user on req.user.' },
+    { node: 'sign', title: 'Issue a JWT', badge: 'Service', loc: 'src/auth/auth.service.ts:20', text: 'Signs a token with the user’s id and email and returns { access_token } as the response.' },
+  ];
+  const edges = [
+    { from: 'strategy', to: 'validateUser', side: 'h' },
+    { from: 'validateUser', to: 'findByEmail' },
+    { from: 'validateUser', to: 'checkPassword' },
+    { from: 'findByEmail', to: 'repo', kind: 'impl', label: 'implemented by' },
+    { from: 'strategy', to: 'interceptor', kind: 'pipeline', label: 'then' },
+    { from: 'interceptor', to: 'controller', kind: 'pipeline', label: 'then' },
+    { from: 'controller', to: 'sign', side: 'h' },
+  ];
+  const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  const order = Object.fromEntries(steps.map((s, i) => [s.node, i]));
+  const el = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+  const gEdges = $('#edges'), gNodes = $('#nodes');
+  const edgeEls = edges.map((e) => {
+    const a = byId[e.from], b = byId[e.to];
+    let d, lx, ly;
+    if (e.side === 'h') {
+      const x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2;
+      d = `M${x1},${y1} L${x2 - 2},${y2}`;
+    } else {
+      const x1 = a.x + W / 2, y1 = a.y + H, x2 = b.x + W / 2, y2 = b.y - 2;
+      const my = (y1 + y2) / 2;
+      d = `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`;
+      lx = (x1 + x2) / 2 + 8; ly = my;
+    }
+    const g = el('g', { class: `edge ${e.kind || ''}` });
+    g.append(el('path', { d, 'marker-end': e.kind === 'pipeline' ? 'url(#ahb)' : 'url(#ah)' }));
+    if (e.label) { const t = el('text', { x: lx, y: ly }); t.textContent = e.label; g.append(t); }
+    gEdges.append(g);
+    return { ...e, g };
+  });
+  const nodeEls = nodes.map((n) => {
+    const g = el('g', { class: 'node', transform: `translate(${n.x},${n.y})`, tabindex: '-1' });
+    g.append(el('rect', { class: 'box', width: W, height: H, rx: 8 }));
+    g.append(el('rect', { width: 4, height: H, rx: 2, fill: n.hue }));
+    g.append(el('circle', { cx: 20, cy: 18, r: 8 }));
+    const num = el('text', { class: 'num', x: 20, y: 21.5, 'text-anchor': 'middle' }); num.textContent = order[n.id] + 1; g.append(num);
+    const t1 = el('text', { class: 't1', x: 34, y: 22 }); t1.textContent = n.name; g.append(t1);
+    const t2 = el('text', { class: 't2', x: 14, y: 40 }); t2.textContent = n.sub; g.append(t2);
+    g.addEventListener('click', () => { stop(true); go(order[n.id]); });
+    gNodes.append(g);
+    // Shrink a label that still doesn't fit its box.
+    for (const [t, room] of [[t1, W - 44], [t2, W - 22]]) {
+      let size = parseFloat(getComputedStyle(t).fontSize);
+      while (t.getComputedTextLength() > room && size > 8) t.style.setProperty('font-size', `${(size -= 0.5)}px`);
+    }
+    return { id: n.id, g };
+  });
+
+  const prog = $('[data-progress]');
+  steps.forEach((_, i) => { const b = document.createElement('i'); b.title = `Step ${i + 1}`; b.addEventListener('click', () => { stop(true); go(i); }); prog.append(b); });
+
+  let cur = 0;
+  function go(i) {
+    cur = (i + steps.length) % steps.length;
+    const s = steps[cur];
+    nodeEls.forEach(({ id, g }) => {
+      g.classList.toggle('active', id === s.node);
+      g.classList.toggle('future', order[id] > cur);
+    });
+    edgeEls.forEach(({ from, to, g }) => {
+      g.classList.toggle('hot', to === s.node);
+      g.classList.toggle('future', order[to] > cur);
+    });
+    $('[data-s-n]').textContent = cur + 1;
+    $('[data-s-title]').textContent = s.title;
+    $('[data-s-badge]').textContent = s.badge;
+    $('[data-s-text]').textContent = s.text;
+    $('[data-s-loc]').textContent = s.loc;
+    $$('i', prog).forEach((b, j) => b.classList.toggle('on', j <= cur));
+  }
+
+  const playBtn = $('[data-play]');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let timer = null, inView = false;
+  function play() { if (timer || reduced) return; timer = setInterval(() => go(cur + 1), 2600); playBtn.textContent = 'Pause'; }
+  let userStopped = false;
+  function stop(byUser = false) { clearInterval(timer); timer = null; playBtn.textContent = 'Play'; if (byUser) userStopped = true; }
+  playBtn.addEventListener('click', () => { if (timer) stop(true); else { userStopped = false; play(); } });
+  $('[data-prev]').addEventListener('click', () => { stop(true); go(cur - 1); });
+  $('[data-next]').addEventListener('click', () => { stop(true); go(cur + 1); });
+  const demo = $('#flowDemo');
+  demo.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); stop(true); go(cur + 1); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); stop(true); go(cur - 1); }
+  });
+  go(0);
+  if (reduced) playBtn.textContent = 'Play';
+  // Autoplay while the demo is on screen, unless the visitor took over.
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([en]) => {
+      inView = en.isIntersecting;
+      if (inView && !userStopped) play();
+      if (!inView) stop();
+    }, { threshold: 0.4 }).observe(demo);
+  }
+})();
+</script>
+</body>
+</html>

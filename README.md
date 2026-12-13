@@ -6,7 +6,7 @@
 
 **CodeGlass is a free VS Code extension that shows how a TypeScript or JavaScript codebase works.** It draws a map of the codebase that you can zoom into, from folders to files to functions. It also draws call graphs and step-by-step flow diagrams for questions like *"how does login work?"*, and every box links to the exact line of code. CodeGlass understands NestJS routes, guards, dependency injection, events and queues. It works on projects of any size, from a few files to monorepos with tens of thousands. It can explain the code using Claude, GitHub Copilot, Codex, Ollama or any other AI, or fully offline.
 
-[Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=littleboy.codeglass) · works with TypeScript, JavaScript, React, Next.js, Express, NestJS and Node.js
+[Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=littleboy.codeglass) · [Website](https://littleboy9.github.io/codeglass/) · works with TypeScript, JavaScript, React, Next.js, Express, NestJS and Node.js
 
 ![CodeGlass codebase map of a NestJS app, with AI descriptions of each part](media/screenshots/map.png)
 

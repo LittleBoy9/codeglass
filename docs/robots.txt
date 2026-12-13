@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://littleboy9.github.io/codeglass/sitemap.xml
