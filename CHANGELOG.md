@@ -20,7 +20,7 @@ Built for big repos, and smarter feature search.
 
 ## 0.4.0 (2026-12-11)
 
-- Renamed from CodeFlow to **CodeGlass**, because the Marketplace already has many extensions called CodeFlow. The extension id is now `sounak001.codeglass`, commands are `CodeGlass: …`, and settings are `codeglass.*`.
+- Renamed from CodeFlow to **CodeGlass**, because the Marketplace already has many extensions called CodeFlow. The extension id is now `littleboy.codeglass`, commands are `CodeGlass: …`, and settings are `codeglass.*`.
 - Added an icon, a Marketplace listing and an FAQ.
 
 ## 0.3.0 (2026-12-10)

@@ -3,7 +3,7 @@
   "displayName": "CodeGlass: Codebase Map, Call Graph & Code Flow Diagrams",
   "description": "Understand any TypeScript or JavaScript codebase fast: an interactive codebase map, call graphs and step-by-step code flow diagrams, every box linked to code. NestJS-aware, monorepo-ready. AI explanations with Claude, Copilot, Ollama or fully offline.",
   "version": "0.5.0",
-  "publisher": "sounak001",
+  "publisher": "littleboy",
   "license": "MIT",
   "preview": true,
   "pricing": "Free",

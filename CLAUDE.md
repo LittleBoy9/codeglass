@@ -56,5 +56,5 @@ Unit tests don't cover the language-server parts. For those, run the extension i
 
 ## Accounts and privacy
 
-- Personal project: GitHub account `LittleBoy9` (run gh as `GH_TOKEN=$(gh auth token --user LittleBoy9) gh …`; don't switch the active account), Marketplace publisher `sounak001`. The repo `LittleBoy9/codeglass` is public: never commit secrets, personal details or anything from other projects.
+- Personal project: GitHub account `LittleBoy9` (run gh as `GH_TOKEN=$(gh auth token --user LittleBoy9) gh …`; don't switch the active account), Marketplace publisher `littleboy` (the one that also publishes Log Highlighter; not the Expo account name `sounak001`). The repo `LittleBoy9/codeglass` is public: never commit secrets, personal details or anything from other projects.
 - The user also runs CodeGlass on work codebases outside this repo. Don't read, test against, or send code from other projects anywhere without asking; use `sample/` and `sample-nest/` for testing.
