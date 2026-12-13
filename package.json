@@ -1,8 +1,8 @@
 {
   "name": "codeglass",
-  "displayName": "CodeGlass: Codebase Map & Code Flow Visualizer",
-  "description": "See how any TypeScript or JavaScript codebase works: a zoomable codebase map and step-by-step flow diagrams linked to the code. NestJS-aware. Works with Claude, Copilot, Ollama or offline.",
-  "version": "0.4.0",
+  "displayName": "CodeGlass: Codebase Map, Call Graph & Code Flow Diagrams",
+  "description": "Understand any TypeScript or JavaScript codebase fast: an interactive codebase map, call graphs and step-by-step code flow diagrams, every box linked to code. NestJS-aware, monorepo-ready. AI explanations with Claude, Copilot, Ollama or fully offline.",
+  "version": "0.5.0",
   "publisher": "sounak001",
   "license": "MIT",
   "preview": true,
@@ -30,19 +30,31 @@
     "Other"
   ],
   "keywords": [
-    "code flow",
     "codebase map",
-    "call graph",
+    "code map",
     "code visualization",
+    "code visualizer",
+    "call graph",
+    "call hierarchy",
+    "code flow",
     "flowchart",
+    "flow diagram",
     "architecture diagram",
     "dependency graph",
+    "import graph",
+    "diagram",
     "understand code",
-    "code navigation",
+    "explain code",
+    "code explanation",
     "onboarding",
+    "code navigation",
+    "documentation",
     "typescript",
     "javascript",
+    "react",
     "nestjs",
+    "node",
+    "monorepo",
     "ai",
     "claude",
     "copilot",
@@ -53,6 +65,24 @@
   "activationEvents": [
     "workspaceContains:**/{package.json,tsconfig.json,jsconfig.json}"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In Restricted Mode, CodeGlass ignores workspace settings that run a command or choose where code is sent (provider, model, CLI path, custom command, API URLs). Your user settings still apply.",
+      "restrictedConfigurations": [
+        "codeglass.provider",
+        "codeglass.model",
+        "codeglass.cliPath",
+        "codeglass.customCommand",
+        "codeglass.openaiBaseUrl",
+        "codeglass.ollamaUrl"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "CodeGlass reads source files from disk and needs the TypeScript language server."
+    }
+  },
   "contributes": {
     "commands": [
       {
@@ -254,6 +284,14 @@
           "default": 180,
           "minimum": 10,
           "description": "Give up on an AI answer after this long and show the offline view."
+        },
+        "codeglass.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Extra glob patterns to leave out of the codebase map, e.g. `[\"**/generated/**\", \"legacy/**\"]`. `node_modules`, build output, minified files, `#files.exclude#` and `#search.exclude#` are always left out."
         },
         "codeglass.maxDepth": {
           "type": "number",

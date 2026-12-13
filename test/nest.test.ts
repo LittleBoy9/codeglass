@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findEmits, handlerMatches, joinPath, parseNest } from '../src/host/nest.ts';
+import { findEmits, handlerMatches, joinPath, parseNest, parseConstants } from '../src/host/nest.ts';
 
 const controller = `
 import { Controller, Get, Post, UseGuards, Body, Request } from '@nestjs/common';
@@ -131,4 +131,31 @@ test('joinPath normalises slashes', () => {
   assert.equal(joinPath('api/', '/auth', 'login'), '/api/auth/login');
   assert.equal(joinPath(undefined, 'auth', ''), '/auth');
   assert.equal(joinPath(), '/');
+});
+
+test('route paths written as constants are kept as placeholders, and constants parse from enums and objects', () => {
+  const info = parseNest(
+    [
+      "@Controller(RouteKey.Asset)",
+      'export class AssetController {',
+      '  @Post()',
+      '  upload() {}',
+      "  @Get(Paths.ById)",
+      '  get() {}',
+      '}',
+      "@Controller({ path: 'users', version: '1' })",
+      'export class UserController {',
+      "  @Get(':id')",
+      '  one() {}',
+      '}',
+    ].join('\n'),
+  )!;
+  assert.deepEqual(info.controllers[0].routes.map((r) => r.path), ['/{RouteKey.Asset}', '/{RouteKey.Asset}/{Paths.ById}']);
+  assert.equal(info.controllers[1].routes[0].path, '/users/:id');
+
+  const enumText = "export enum RouteKey {\n  Asset = 'assets',\n  User = \"users\",\n}\nexport const Paths = { ById: ':id', 'Raw': 'raw' } as const;\nexport const API_ROOT: string = 'v2';";
+  assert.deepEqual([...parseConstants(enumText, 'RouteKey')], [['RouteKey.Asset', 'assets'], ['RouteKey.User', 'users']]);
+  assert.deepEqual([...parseConstants(enumText, 'Paths')], [['Paths.ById', ':id'], ['Paths.Raw', 'raw']]);
+  assert.deepEqual([...parseConstants(enumText, 'API_ROOT')], [['API_ROOT', 'v2']]);
+  assert.equal(parseConstants(enumText, 'Missing').size, 0);
 });

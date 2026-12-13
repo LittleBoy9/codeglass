@@ -81,6 +81,40 @@ const PASSPORT_DEFAULTS: Record<string, string> = {
 export const mightBeNest = (text: string) => /@(Controller|OnEvent|EventPattern|MessagePattern|Process|Processor)\b|setGlobalPrefix|PassportStrategy|AuthGuard\(/.test(text);
 
 const firstString = (args: string) => /['"`]([^'"`]*)['"`]/.exec(args)?.[1];
+
+/**
+ * The path in `@Controller(…)` / `@Get(…)`: a string, `{ path: '…' }`, or a constant
+ * such as `RouteKey.Asset`, kept as the placeholder `{RouteKey.Asset}` until the
+ * index resolves it (see `parseConstants`).
+ */
+function pathArg(args: string): string {
+  const a = args.trim();
+  if (!a) return '';
+  const ref = /^(?:\{\s*path\s*:\s*)?([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?)\s*(?:[,}]|$)/.exec(a)?.[1];
+  if (ref) return `{${ref}}`;
+  return firstString(a) ?? '';
+}
+
+/** Placeholders left in a route path by `pathArg`. */
+export const PATH_REF_RE = /\{([A-Za-z_$][\w$]*)(?:\.([A-Za-z_$][\w$]*))?\}/g;
+
+/**
+ * String values of a constant declared in source text: `enum Name { A = 'a' }`,
+ * `const Name = { A: 'a' }` (members, keyed "Name.A") or `const Name = 'a'` (keyed "Name").
+ */
+export function parseConstants(text: string, name: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const esc = name.replace(/[$]/g, '\\$&');
+  const body = new RegExp(`(?:enum\\s+${esc}|(?:const|let|var)\\s+${esc}(?:\\s*:[^=]+)?\\s*=)\\s*\\{([^}]*)\\}`).exec(text)?.[1];
+  if (body) {
+    for (const m of body.matchAll(/([A-Za-z_$][\w$]*|['"][^'"]+['"])\s*[=:]\s*['"`]([^'"`]*)['"`]/g)) {
+      out.set(`${name}.${m[1].replace(/['"]/g, '')}`, m[2]);
+    }
+  }
+  const single = new RegExp(`(?:const|let|var)\\s+${esc}(?:\\s*:[^=]+)?\\s*=\\s*['"\`]([^'"\`]*)['"\`]`).exec(text)?.[1];
+  if (single !== undefined) out.set(name, single);
+  return out;
+}
 const identifiers = (args: string) =>
   args
     .split(',')
@@ -160,7 +194,7 @@ export function parseNest(text: string): NestInfo | undefined {
       cls = { name, guards: [], interceptors: [], pipes: [] };
       for (const d of pending) {
         if (d.name === 'Controller') {
-          const p = firstString(d.args) ?? /path\s*:\s*['"`]([^'"`]*)/.exec(d.args)?.[1] ?? '';
+          const p = pathArg(d.args);
           cls.controller = { className: name, prefix: p, line, char: Math.max(0, (lines[line] ?? '').indexOf(name)), routes: [] };
           info.controllers.push(cls.controller);
         } else if (d.name === 'Processor') cls.queue = firstString(d.args) ?? /name\s*:\s*['"`]([^'"`]*)/.exec(d.args)?.[1];
@@ -191,7 +225,7 @@ export function parseNest(text: string): NestInfo | undefined {
       const pipes = [...cls.pipes];
       let route: { verb: string; path: string } | undefined;
       for (const d of pending) {
-        if (ROUTE_DECORATORS[d.name]) route = { verb: ROUTE_DECORATORS[d.name], path: firstString(d.args) ?? '' };
+        if (ROUTE_DECORATORS[d.name]) route = { verb: ROUTE_DECORATORS[d.name], path: pathArg(d.args) };
         else if (d.name === 'UseGuards') guards.push(...identifiers(d.args));
         else if (d.name === 'UseInterceptors') interceptors.push(...identifiers(d.args));
         else if (d.name === 'UsePipes') pipes.push(...identifiers(d.args));

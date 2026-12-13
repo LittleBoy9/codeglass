@@ -24,7 +24,69 @@ export interface FileInfo {
 
 export const SOURCE_EXT = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
 export const SOURCE_GLOB = '**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
-export const EXCLUDE_GLOB = '**/{node_modules,dist,build,out,coverage,.next,.nuxt,.turbo,.git,.cache,vendor,tmp}/**';
+export const EXCLUDED_DIRS = ['node_modules', 'dist', 'build', 'out', 'coverage', '.next', '.nuxt', '.turbo', '.git', '.cache', 'vendor', 'tmp', '.svelte-kit', '.output', '.vercel', '.yarn', 'bower_components'];
+export const EXCLUDE_GLOB = `**/{${EXCLUDED_DIRS.join(',')}}/**`;
+const EXCLUDED_DIR_RE = new RegExp(`(^|[\\\\/])(${EXCLUDED_DIRS.map((d) => d.replace(/\./g, '\\.')).join('|')})([\\\\/]|$)`);
+/** Minified bundles say nothing about structure. */
+const MINIFIED_RE = /[.-]min\.[cm]?js$/;
+
+/**
+ * A VS Code-style glob (`**`, `*`, `?`, `{a,b}`, `[abc]`) as a RegExp over a
+ * workspace-relative path with forward slashes.
+ */
+export function globToRegExp(glob: string): RegExp {
+  let re = '';
+  let inGroup = false;
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === '*') {
+      if (glob[i + 1] === '*') {
+        // "**/" matches any number of folders, including none; a trailing "**" matches anything.
+        i++;
+        if (glob[i + 1] === '/') {
+          i++;
+          re += '(?:.*/)?';
+        } else re += '.*';
+      } else re += '[^/]*';
+    } else if (c === '?') re += '[^/]';
+    else if (c === '{') {
+      inGroup = true;
+      re += '(?:';
+    } else if (c === '}' && inGroup) {
+      inGroup = false;
+      re += ')';
+    } else if (c === ',' && inGroup) re += '|';
+    else if (c === '[') {
+      const end = glob.indexOf(']', i);
+      if (end < 0) re += '\\[';
+      else {
+        re += '[' + glob.slice(i + 1, end).replace(/^!/, '^').replace(/\\/g, '\\\\') + ']';
+        i = end;
+      }
+    } else re += c.replace(/[.+^$()|\\]/g, '\\$&');
+  }
+  return new RegExp(`^${re}$`);
+}
+
+/**
+ * Should a file be left out of the index? Built-in folders (node_modules, dist…),
+ * minified files, and the given globs (files.exclude, search.exclude, codeglass.exclude).
+ * A glob that matches a folder excludes everything in it, as in VS Code.
+ */
+export function makeExcluder(globs: string[]): (relPath: string) => boolean {
+  const res = globs.filter((g) => g.trim()).map((g) => globToRegExp(g.trim().replace(/^\.?\//, '').replace(/\/+$/, '')));
+  return (relPath) => {
+    const p = relPath.replace(/\\/g, '/');
+    if (EXCLUDED_DIR_RE.test(p) || MINIFIED_RE.test(p)) return true;
+    if (!res.length) return false;
+    // Test the path and every folder above it: "**/generated" excludes generated/a/b.ts.
+    for (let i = p.indexOf('/'); ; i = p.indexOf('/', i + 1)) {
+      const prefix = i < 0 ? p : p.slice(0, i);
+      if (res.some((r) => r.test(prefix))) return true;
+      if (i < 0) return false;
+    }
+  };
+}
 
 const IMPORT_RE =
   /(?:^|[\s;])(?:import|export)\s+(?:type\s+)?(?:[\w*{}\s,$]+\s+from\s+)?['"]([^'"\n]+)['"]|(?:require|import)\s*\(\s*['"]([^'"\n]+)['"]\s*\)/g;
@@ -109,18 +171,22 @@ export function readAliases(configPath: string): Aliases {
 
 export class Resolver {
   private readonly aliasCache = new Map<string, Aliases>();
-  /** Every indexed file, for existence checks without touching the disk. */
-  private readonly files: Set<string>;
+  /**
+   * Every indexed file, for existence checks without touching the disk. Maps each
+   * path to itself so resolved imports share one string per file instead of
+   * holding 100k+ copies of the same paths.
+   */
+  private readonly files: Map<string, string>;
   /** Workspace package name → package directory (monorepos). */
   private readonly packages: Map<string, string>;
 
-  constructor(files: Set<string>, packages: Map<string, string>) {
-    this.files = files;
+  constructor(files: Iterable<string>, packages: Map<string, string>) {
+    this.files = new Map([...files].map((f) => [f, f]));
     this.packages = packages;
   }
 
   addFile(p: string) {
-    this.files.add(p);
+    if (!this.files.has(p)) this.files.set(p, p);
   }
 
   removeFile(p: string) {
@@ -157,11 +223,18 @@ export class Resolver {
   }
 
   private tryFile(base: string): string | undefined {
-    if (this.files.has(base)) return base;
+    const exact = this.files.get(base);
+    if (exact) return exact;
     // "./foo.js" written for ESM but the source is foo.ts
     const noExt = base.replace(/\.(m|c)?jsx?$/, '');
-    for (const ext of SOURCE_EXT) if (this.files.has(noExt + ext)) return noExt + ext;
-    for (const ext of SOURCE_EXT) if (this.files.has(path.join(base, 'index' + ext))) return path.join(base, 'index' + ext);
+    for (const ext of SOURCE_EXT) {
+      const hit = this.files.get(noExt + ext);
+      if (hit) return hit;
+    }
+    for (const ext of SOURCE_EXT) {
+      const hit = this.files.get(path.join(base, 'index' + ext));
+      if (hit) return hit;
+    }
     return undefined;
   }
 
@@ -186,11 +259,14 @@ export class Resolver {
   }
 }
 
+/** Files bigger than this are generated or bundled: huge files say nothing about structure. */
+const MAX_FILE_BYTES = 1_500_000;
+
 /** Re-read one file (after it changed on disk). */
 export async function indexOne(p: string, resolver: Resolver): Promise<FileInfo | undefined> {
   try {
     const text = await fs.promises.readFile(p, 'utf8');
-    if (text.length > 1_500_000) return undefined;
+    if (text.length > MAX_FILE_BYTES) return undefined;
     return toFileInfo(p, text, resolver);
   } catch {
     return undefined;
@@ -209,7 +285,30 @@ function toFileInfo(p: string, text: string, resolver: Resolver): FileInfo {
     }
   }
   const nest = parseNest(text);
-  return { path: p, lines: parsed.lines, imports, exports: parsed.exports, ...(nest ? { nest } : {}) };
+  return {
+    path: p,
+    lines: parsed.lines,
+    imports,
+    exports: parsed.exports.map(intern),
+    // A fresh copy: strings cut from the source text would keep the whole file in memory.
+    ...(nest ? { nest: JSON.parse(JSON.stringify(nest)) as NestInfo } : {}),
+  };
+}
+
+/**
+ * Regex matches are slices of the file's text, and V8 keeps the whole text alive
+ * while a slice lives. Copying the few names we keep (and sharing repeats like
+ * "default" or "Props") stops the index from holding every file in memory.
+ */
+const interned = new Map<string, string>();
+function intern(s: string): string {
+  let v = interned.get(s);
+  if (v === undefined) {
+    if (interned.size > 200_000) interned.clear();
+    v = Buffer.from(s, 'utf8').toString('utf8');
+    interned.set(v, v);
+  }
+  return v;
 }
 
 /** Read and parse files with bounded concurrency. */
@@ -228,8 +327,7 @@ export async function indexFiles(
       const p = paths[next++];
       try {
         const text = await fs.promises.readFile(p, 'utf8');
-        // Skip generated/minified bundles: huge single-line files say nothing about structure.
-        if (text.length > 1_500_000) continue;
+        if (text.length > MAX_FILE_BYTES) continue;
         out.set(p, toFileInfo(p, text, resolver));
       } catch {
         // unreadable file: skip

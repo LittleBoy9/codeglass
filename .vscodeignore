@@ -1,6 +1,7 @@
 **
 !dist/extension.js
 !dist/webview.js
+!dist/anthropic-sdk.js
 !media/icon.png
 !media/codeglass.svg
 !media/webview.css

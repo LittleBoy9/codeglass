@@ -2,38 +2,44 @@
 // interface → implementation hops for DI by token/interface, and events/queues/messages
 // linked to their handlers.
 import * as vscode from 'vscode';
+import { ask, askWithin } from './languageServer';
 import type { FlowEdge, FlowGraph, FlowNode } from '../shared/types';
 import { buildCallGraph, prepareAt, toLoc, type BuildOptions, type ExtraLink, type LinkFinder } from './callGraph';
 import type { CodebaseIndex, RouteRef } from './codebaseIndex';
 import { findEmits, handlerMatches } from './nest';
+import { sourceCache } from './source';
 
 const MAX_IMPLEMENTATIONS = 3;
+/**
+ * "Find implementations" searches the whole program: fast on an app, many seconds per
+ * request on a repo the size of VS Code. Bound how many a flow makes, and how long each may take.
+ */
+const MAX_IMPLEMENTATION_LOOKUPS = 8;
+const IMPLEMENTATION_TIMEOUT_MS = 8_000;
 const MAX_HANDLERS_PER_EMIT = 4;
 
 /** Links the call hierarchy can't see. Works without an index (implementations only). */
 export function linkFinder(index?: CodebaseIndex): LinkFinder {
+  const read = sourceCache();
+  let lookups = 0;
   return async (item, token) => {
     if (item.uri.scheme !== 'file' || item.uri.path.includes('/node_modules/')) return [];
-    const doc = await vscode.workspace.openTextDocument(item.uri);
-    const text = doc.getText(item.range);
+    const text = (await read(item.uri)).get(item.range);
     const links: ExtraLink[] = [];
 
     // A declaration without a body (interface or abstract method): follow to the implementations.
     // This is how DI by interface/token (`@Inject(USER_REPO) repo: UserRepository`) gets resolved.
     if (!text.includes('{') && !text.includes('=>')) {
+      if (++lookups > MAX_IMPLEMENTATION_LOOKUPS) return links;
       const raw =
-        (await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[] | undefined>(
-          'vscode.executeImplementationProvider',
-          item.uri,
-          item.selectionRange.start,
-        )) ?? [];
+        (await askWithin<(vscode.Location | vscode.LocationLink)[]>(IMPLEMENTATION_TIMEOUT_MS, 'vscode.executeImplementationProvider', item.uri, item.selectionRange.start)) ?? [];
       const locs = raw
         .map((l) => ('targetUri' in l ? { uri: l.targetUri, range: l.targetSelectionRange ?? l.targetRange } : l))
         .filter((l) => l.uri.scheme === 'file' && !l.uri.path.includes('/node_modules/') && !(l.uri.toString() === item.uri.toString() && l.range.start.line === item.selectionRange.start.line))
         .slice(0, MAX_IMPLEMENTATIONS);
       for (const l of locs) {
         if (token.isCancellationRequested) break;
-        const [impl] = await prepareAt(l.uri, l.range.start);
+        const [impl] = await prepareAt(l.uri, l.range.start, IMPLEMENTATION_TIMEOUT_MS);
         if (impl) links.push({ to: impl, kind: 'implementation', label: 'implemented by', badge: 'Implementation' });
       }
       return links;
@@ -48,7 +54,7 @@ export function linkFinder(index?: CodebaseIndex): LinkFinder {
       const matches = handlers.filter((h) => handlerMatches(h.handler, e)).slice(0, MAX_HANDLERS_PER_EMIT);
       for (const h of matches) {
         if (token.isCancellationRequested) break;
-        const [target] = await prepareAt(vscode.Uri.file(h.file), new vscode.Position(h.handler.line, h.handler.char));
+        const [target] = await prepareAt(vscode.Uri.file(h.file), new vscode.Position(h.handler.line, h.handler.char), IMPLEMENTATION_TIMEOUT_MS);
         if (!target) continue;
         const line = item.range.start.line + e.line;
         const label = e.kind === 'queue' ? `job ${e.key || e.receiver}` : e.kind === 'message' ? `message ${e.key}` : `event ${e.key}`;
@@ -151,7 +157,7 @@ async function classMethod(index: CodebaseIndex, className: string, method: stri
   const file = fileHint ?? (await index.fileExporting(className));
   if (!file) return undefined;
   const uri = vscode.Uri.file(file);
-  const symbols = (await vscode.commands.executeCommand<vscode.DocumentSymbol[] | undefined>('vscode.executeDocumentSymbolProvider', uri)) ?? [];
+  const symbols = (await ask<vscode.DocumentSymbol[]>('vscode.executeDocumentSymbolProvider', uri)) ?? [];
   const cls = symbols.find((s) => s.kind === vscode.SymbolKind.Class && s.name === className);
   const m = cls?.children.find((c) => c.name === method || c.name.startsWith(`${method}(`));
   if (!m) return undefined;

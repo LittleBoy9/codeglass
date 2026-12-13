@@ -4,6 +4,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { ask, BUSY_SERVER_MESSAGE, languageServerTimeouts } from './languageServer';
 import { aliasNodes } from '../shared/narration';
 import { extractDocComment } from '../shared/offline';
 import type { FlowEdge, FlowGraph, FlowNode } from '../shared/types';
@@ -83,6 +84,7 @@ export class Navigator {
       const r = roots();
       if (!r.length) throw new Error('Open a folder first.');
       graph = buildLevel(files, r, { title: vscode.workspace.name ?? 'Codebase', roots: r });
+      if (this.index.limitNote) graph = { ...graph, notes: [...(graph.notes ?? []), this.index.limitNote] };
     } else if (target.startsWith('folder:')) {
       const dir = target.slice('folder:'.length);
       graph = buildLevel(files, [dir], { title: path.basename(dir), roots: roots() });
@@ -179,7 +181,7 @@ export class Navigator {
     s.report(`Reading ${path.basename(abs)}…`);
     const doc = await vscode.workspace.openTextDocument(uri);
     const lines = doc.getText().split(/\r?\n/);
-    const symbols = (await vscode.commands.executeCommand<vscode.DocumentSymbol[] | undefined>('vscode.executeDocumentSymbolProvider', uri)) ?? [];
+    const symbols = (await ask<vscode.DocumentSymbol[]>('vscode.executeDocumentSymbolProvider', uri)) ?? [];
 
     // Top-level functions, class methods, and variables holding functions.
     const picked: { sym: vscode.DocumentSymbol; label: string; kind: string }[] = [];
@@ -222,11 +224,7 @@ export class Navigator {
           const from = byLine.get(sym.selectionRange.start.line)!;
           const [item] = await prepareAt(uri, sym.selectionRange.start);
           if (!item) return;
-          const calls =
-            (await Promise.resolve(vscode.commands.executeCommand<vscode.CallHierarchyOutgoingCall[]>('vscode.provideOutgoingCalls', item)).then(
-              (c) => c ?? [],
-              () => [],
-            )) ?? [];
+          const calls = (await ask<vscode.CallHierarchyOutgoingCall[]>('vscode.provideOutgoingCalls', item)) ?? [];
           for (const call of calls) {
             const site = new vscode.Location(uri, call.fromRanges[0] ?? item.selectionRange);
             if (call.to.uri.toString() === uri.toString()) {
@@ -290,8 +288,9 @@ async function functionView(ref: string, s: Session): Promise<FlowGraph> {
   const m = /^(.*)#(\d+):(\d+)$/.exec(ref);
   if (!m) throw new Error(`Bad function reference: ${ref}`);
   const uri = vscode.Uri.parse(m[1]);
+  const timeoutsBefore = languageServerTimeouts();
   const graph = await flowAt(uri, new vscode.Position(Number(m[2]), Number(m[3])), s);
-  if (!graph) throw new Error('The language server could not find this function.');
+  if (!graph) throw new Error(languageServerTimeouts() > timeoutsBefore ? BUSY_SERVER_MESSAGE : 'The language server could not find this function.');
   const offline = (await explainGraph(graph, `What happens when ${graph.title} runs?`, { ...s, llm: undefined }, { offlineFallback: true }))!;
   return { ...offline, title: graph.title, view: 'flow' };
 }

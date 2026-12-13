@@ -4,9 +4,15 @@ import { extractDocComment, offlineNarration } from '../shared/offline';
 import type { FlowGraph } from '../shared/types';
 import { buildCallGraph, fromLoc, prepareAt, type BuildOptions } from './callGraph';
 import type { CodebaseIndex, RouteRef } from './codebaseIndex';
-import { findCandidates, keywordsFromQuery, symbolName, type Candidate } from './entryPoints';
+import { allTerms, routeQuality, scoreTerms, searchTerms, verbBonus, type SearchTerms } from '../shared/keywords';
+import { findCandidates, symbolName, type Candidate } from './entryPoints';
 import { LlmError, parseJsonObject, type Llm } from './llm';
 import { linkFinder, routeAt, routeFlow } from './nestFlow';
+import { BUSY_SERVER_MESSAGE, languageServerTimeouts } from './languageServer';
+import { readSource, sourceCache } from './source';
+
+/** How long to keep trying entry points before telling the user the language server is busy. */
+const ENTRY_POINT_BUDGET_MS = 40_000;
 
 /** An error whose message is meant for the user, not a bug. */
 export class UserError extends Error {}
@@ -66,17 +72,17 @@ export async function explainFeature(question: string, s: Session): Promise<Flow
   const { llm, report } = s;
 
   report('Searching for relevant code…');
-  let keywords = keywordsFromQuery(question);
-  // Slow providers (CLI agents) skip this optional call; the built-in keyword list is good enough.
+  let terms = searchTerms(question);
+  // Slow providers (CLI agents) skip this optional call; the built-in synonyms are good enough.
   if (llm?.fast) {
     const r = await askJson<{ keywords?: unknown }>(s, keywordPrompt(question));
-    const fromModel = Array.isArray(r?.keywords) ? r.keywords.filter((k): k is string => typeof k === 'string') : [];
-    keywords = [...new Set([...fromModel, ...keywords])].slice(0, 20);
+    const fromModel = Array.isArray(r?.keywords) ? r.keywords.filter((k): k is string => typeof k === 'string').slice(0, 12) : [];
+    terms = searchTerms(question, fromModel);
   }
-  const candidates = mergeRouteCandidates(await findCandidates(keywords), await routeCandidates(s, keywords));
+  const candidates = mergeRouteCandidates(await findCandidates(terms), await routeCandidates(s, terms));
   if (!candidates.length) {
     throw new UserError(
-      `No functions matching "${keywords.slice(0, 8).join(', ')}" were found. Use words that appear in your function names, or right-click a function → "Show Flow From Here".`,
+      `No functions matching "${allTerms(terms).slice(0, 8).join(', ')}" were found. Use words that appear in your function names, or right-click a function → "Show Flow From Here".`,
     );
   }
 
@@ -97,13 +103,22 @@ export async function explainFeature(question: string, s: Session): Promise<Flow
     return explain(await routeFlow(route, s.index, buildOptions(s), s.token), question, s);
   }
 
+  const started = Date.now();
   let roots = (await Promise.all(chosen.map((c) => prepareCandidate(c)))).flat();
-  // If none of the picks resolve, fall through the rest of the ranked list.
-  for (const c of candidates.slice(0, 15)) {
-    if (roots.length) break;
-    if (!chosen.includes(c)) roots = await prepareCandidate(c);
+  // If none of the picks resolve, fall through the rest of the ranked list, a few at a time.
+  // On a repo with many tsconfig projects, the first request into each one can take ~20 s
+  // while tsserver loads it, so give up after a while rather than trying all of them.
+  const rest = candidates.slice(0, 15).filter((c) => !chosen.includes(c));
+  for (let i = 0; !roots.length && i < rest.length && Date.now() - started < ENTRY_POINT_BUDGET_MS && !s.token.isCancellationRequested; i += 3) {
+    roots = (await Promise.all(rest.slice(i, i + 3).map((c) => prepareCandidate(c)))).flat().slice(0, 1);
   }
-  if (!roots.length) throw new UserError('Could not build a call hierarchy for the matching functions.');
+  if (!roots.length) {
+    throw new UserError(
+      Date.now() - started >= ENTRY_POINT_BUDGET_MS
+        ? 'The TypeScript language server is still loading this part of the project. Try again in a moment, or right-click a function → "Show Flow From Here".'
+        : 'Could not build a call hierarchy for the matching functions.',
+    );
+  }
 
   report('Following calls…');
   const graph = await buildCallGraph(roots, buildOptions(s), s.token);
@@ -112,29 +127,24 @@ export async function explainFeature(question: string, s: Session): Promise<Flow
 
 /** Right-click → "Show Flow From Here". */
 export async function flowFromPosition(uri: vscode.Uri, position: vscode.Position, s: Session): Promise<FlowGraph> {
+  const timeoutsBefore = languageServerTimeouts();
   const graph = await flowAt(uri, position, s);
-  if (!graph) throw new UserError('Put the cursor on a function or method name, then try again.');
+  if (!graph) throw new UserError(languageServerTimeouts() > timeoutsBefore ? BUSY_SERVER_MESSAGE : 'Put the cursor on a function or method name, then try again.');
   return explain(graph, `What happens when ${graph.title} runs?`, s);
 }
 
 /** NestJS routes whose path or handler matches the question. Routes are where requests start. */
-async function routeCandidates(s: Session, keywords: string[]): Promise<Candidate[]> {
+async function routeCandidates(s: Session, terms: SearchTerms): Promise<Candidate[]> {
   if (!s.index) return [];
   const routes = await s.index.routes().catch(() => [] as RouteRef[]);
   const out: Candidate[] = [];
   for (const r of routes) {
-    const segments = r.fullPath.toLowerCase().split(/[/:-]+/).filter(Boolean);
-    const handler = `${r.route.className}.${r.route.method}`.toLowerCase();
-    let score = 0;
-    for (const k of keywords.map((x) => x.toLowerCase())) {
-      const m = segments.includes(k) ? 3 : segments.some((seg) => seg.includes(k)) ? 2.5 : r.route.method.toLowerCase().includes(k) ? 2 : handler.includes(k) ? 1 : 0;
-      if (m > score) score = m;
-    }
+    const score = scoreTerms(terms, routeQuality(r.fullPath, r.route.className, r.route.method));
     if (!score) continue;
     const uri = vscode.Uri.file(r.file);
     const pos = new vscode.Position(r.route.line, r.route.char);
     const symbol = new vscode.SymbolInformation(r.route.method, vscode.SymbolKind.Method, r.route.className, new vscode.Location(uri, pos));
-    out.push({ symbol, score: score + 2.5, route: r });
+    out.push({ symbol, score: score + 2.5 + verbBonus(terms, r.route.verb), route: r });
   }
   return out;
 }
@@ -179,7 +189,8 @@ export async function explainGraph(
     const { docs, signatureOnly } = await collectOfflineHints(bare);
     result = offlineNarration(bare, docs, signatureOnly);
   }
-  return { ...result, notes: s.notes.length ? [...s.notes] : undefined };
+  const notes = [...new Set([...(graph.notes ?? []), ...s.notes])];
+  return { ...result, notes: notes.length ? notes : undefined };
 }
 
 /** Doc comments above each function, and which nodes are declarations without a body. */
@@ -192,7 +203,7 @@ async function collectOfflineHints(graph: FlowGraph): Promise<{ docs: Map<string
     let ls = lines.get(n.body.uri);
     if (!ls) {
       try {
-        ls = (await vscode.workspace.openTextDocument(vscode.Uri.parse(n.body.uri))).getText().split(/\r?\n/);
+        ls = (await readSource(vscode.Uri.parse(n.body.uri))).lines;
       } catch {
         ls = [];
       }
@@ -218,8 +229,8 @@ function fallbackEntryPoints(candidates: Candidate[]): Candidate[] {
  */
 async function prepareCandidate(c: Candidate): Promise<vscode.CallHierarchyItem[]> {
   const { uri, range } = c.symbol.location;
-  const doc = await vscode.workspace.openTextDocument(uri);
-  const idx = doc.getText(range).indexOf(symbolName(c.symbol));
+  const doc = await readSource(uri);
+  const idx = doc.get(range).indexOf(symbolName(c.symbol));
   if (idx >= 0) {
     const items = await prepareAt(uri, doc.positionAt(doc.offsetAt(range.start) + idx));
     if (items.length) return items;
@@ -246,7 +257,7 @@ async function narrationPrompt(
 ): Promise<string> {
   const internal = graph.nodes.filter((n) => !n.external);
   const perNode = Math.max(400, Math.floor(llm.contextChars / Math.max(1, internal.length)));
-  const docs = new Map<string, vscode.TextDocument>();
+  const read = sourceCache();
 
   const sections: string[] = [];
   for (const n of graph.nodes) {
@@ -256,12 +267,7 @@ async function narrationPrompt(
       continue;
     }
     const { uri, range } = fromLoc(n.body);
-    let doc = docs.get(uri.toString());
-    if (!doc) {
-      doc = await vscode.workspace.openTextDocument(uri);
-      docs.set(uri.toString(), doc);
-    }
-    let code = doc.getText(range);
+    let code = (await read(uri)).get(range);
     if (code.length > perNode) code = code.slice(0, perNode) + '\n…';
     sections.push(`${header}\n\`\`\`\n${code}\n\`\`\``);
   }

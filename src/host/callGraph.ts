@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { ask, askWithin } from './languageServer';
 import { pruneRoots } from '../shared/graph';
 import type { FlowEdge, FlowGraph, FlowNode, Loc } from '../shared/types';
 
@@ -7,7 +8,12 @@ export interface BuildOptions {
   maxNodes: number;
   /** Extra links the call hierarchy can't see (interface implementations, events, queues). */
   links?: LinkFinder;
+  /** Stop following calls after this long (ms) and show what was found. */
+  budgetMs?: number;
 }
+
+/** On a huge repo the language server can be slow; a flow shows what it has after this long. */
+export const DEFAULT_FLOW_BUDGET_MS = 45_000;
 
 export interface ExtraLink {
   to: vscode.CallHierarchyItem;
@@ -87,15 +93,11 @@ function toNode(item: vscode.CallHierarchyItem): FlowNode {
   };
 }
 
-export async function prepareAt(
-  uri: vscode.Uri,
-  position: vscode.Position,
-): Promise<vscode.CallHierarchyItem[]> {
-  const items = await vscode.commands.executeCommand<vscode.CallHierarchyItem[] | undefined>(
-    'vscode.prepareCallHierarchy',
-    uri,
-    position,
-  );
+/** Call hierarchy item at a position. `timeoutMs` for optional extras that shouldn't hold up a flow. */
+export async function prepareAt(uri: vscode.Uri, position: vscode.Position, timeoutMs?: number): Promise<vscode.CallHierarchyItem[]> {
+  const items = timeoutMs
+    ? await askWithin<vscode.CallHierarchyItem[]>(timeoutMs, 'vscode.prepareCallHierarchy', uri, position)
+    : await ask<vscode.CallHierarchyItem[]>('vscode.prepareCallHierarchy', uri, position);
   return items ?? [];
 }
 
@@ -121,23 +123,20 @@ export async function buildCallGraph(
     }
   }
 
-  for (let depth = 0; depth < opts.maxDepth && frontier.length && !token.isCancellationRequested; depth++) {
+  const deadline = Date.now() + (opts.budgetMs ?? DEFAULT_FLOW_BUDGET_MS);
+  let outOfTime = false;
+  for (let depth = 0; depth < opts.maxDepth && frontier.length && !token.isCancellationRequested && !outOfTime; depth++) {
     const next: vscode.CallHierarchyItem[] = [];
 
     for (let i = 0; i < frontier.length; i += CONCURRENCY) {
+      if (Date.now() > deadline) {
+        outOfTime = true;
+        next.push(...frontier.slice(i));
+        break;
+      }
       const batch = frontier.slice(i, i + CONCURRENCY);
       const results = await Promise.all(
-        batch.map((item) =>
-          Promise.resolve(
-            vscode.commands.executeCommand<vscode.CallHierarchyOutgoingCall[] | undefined>(
-              'vscode.provideOutgoingCalls',
-              item,
-            ),
-          ).then(
-            (calls) => calls ?? [],
-            () => [] as vscode.CallHierarchyOutgoingCall[],
-          ),
-        ),
+        batch.map(async (item) => (await ask<vscode.CallHierarchyOutgoingCall[]>('vscode.provideOutgoingCalls', item)) ?? []),
       );
       if (token.isCancellationRequested) break;
 
@@ -189,5 +188,8 @@ export async function buildCallGraph(
     roots: rootIds,
     truncated,
     narrated: false,
+    notes: outOfTime
+      ? [`Stopped following calls after ${Math.round((opts.budgetMs ?? DEFAULT_FLOW_BUDGET_MS) / 1000)} seconds because the TypeScript language server is slow on this project. Start from a deeper function to see more.`]
+      : undefined,
   };
 }

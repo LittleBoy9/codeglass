@@ -3,6 +3,19 @@ import * as esbuild from 'esbuild';
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
 
+/**
+ * The Anthropic SDK is most of the bundle but only the Anthropic API provider uses it.
+ * Build it as its own file and point the provider's dynamic import() at it, so
+ * activation loads ~100 KB instead of ~600 KB.
+ */
+const SDK_FILE = './anthropic-sdk.js';
+const splitAnthropicSdk = {
+  name: 'split-anthropic-sdk',
+  setup(build) {
+    build.onResolve({ filter: /^@anthropic-ai\/sdk$/ }, (args) => (args.kind === 'dynamic-import' ? { path: SDK_FILE, external: true } : undefined));
+  },
+};
+
 /** @type {esbuild.BuildOptions[]} */
 const configs = [
   {
@@ -13,6 +26,18 @@ const configs = [
     format: 'cjs',
     target: 'node20',
     external: ['vscode'],
+    plugins: [splitAnthropicSdk],
+    // Compile import() to require() with esbuild's interop, so `default` is the SDK class.
+    // A native import() of a CommonJS file would hand back the whole module.exports.
+    supported: { 'dynamic-import': false },
+  },
+  {
+    // Anthropic SDK, loaded on first use of the Anthropic API provider
+    stdin: { contents: "export * from '@anthropic-ai/sdk'; export { default } from '@anthropic-ai/sdk';", resolveDir: '.', loader: 'js' },
+    outfile: 'dist/anthropic-sdk.js',
+    platform: 'node',
+    format: 'cjs',
+    target: 'node20',
   },
   {
     // Webview (browser)

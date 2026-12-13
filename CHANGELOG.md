@@ -2,6 +2,22 @@
 
 All notable changes to CodeGlass are listed here.
 
+## 0.5.0 (2026-12-13)
+
+Built for big repos, and smarter feature search.
+
+- **Much faster codebase map on large repos.** Map levels build 10–20× faster: 30–50 ms per level on the VS Code repository (about 17,000 files), down from 540–750 ms.
+- **Far less memory.** The import index no longer keeps every file's text alive by accident: about 3 MB instead of about 220 MB on the VS Code repository.
+- **Lighter on the TypeScript server.** Flows read source text directly instead of opening documents, which made tsserver track and check extra files.
+- **Batched file watching.** File changes are applied in one batch after things go quiet, so a `git checkout` or `npm install` touching thousands of files costs one update. Changes made during the first scan are no longer lost, and deleting or adding a whole folder updates the map.
+- **Respects your excludes.** `files.exclude` and `search.exclude` now apply to the map, and the new `codeglass.exclude` setting leaves out any other folders. Minified files and more build folders (`.svelte-kit`, `.output`, `.vercel`…) are skipped by default. Very large workspaces (over 100,000 source files) get a note instead of a silently partial map.
+- **Never hangs on a busy language server.** Every TypeScript language server request has a time limit, and a flow stops following calls after 45 seconds, showing what it found with a note. Slow "find implementations" lookups are capped. If the server is still loading the project, CodeGlass says so instead of "put the cursor on a function".
+- **Smaller download, faster activation.** The Anthropic SDK is a separate file loaded only when the Anthropic API provider is used, so activation loads about 80 KB instead of about 600 KB.
+- **Better offline feature search.** The words you type now count more than their synonyms, matching more of the question wins, plurals and tenses match ("albums", "shared"), and the HTTP verb is taken into account ("upload" prefers POST). For example, "How does login work?" now starts at `POST /auth/login` rather than another auth route.
+- **NestJS:** route paths written as constants, such as `@Controller(RouteKey.Users)`, are resolved from their enum or `const`.
+- **Restricted Mode:** CodeGlass now runs in untrusted workspaces. Settings that run a command or choose where code is sent are taken only from your user settings there.
+- Clearer Marketplace listing and a longer FAQ.
+
 ## 0.4.0 (2026-12-11)
 
 - Renamed from CodeFlow to **CodeGlass**, because the Marketplace already has many extensions called CodeFlow. The extension id is now `sounak001.codeglass`, commands are `CodeGlass: …`, and settings are `codeglass.*`.

@@ -5,6 +5,7 @@ import { FlowPanel } from './host/flowPanel';
 import { CodebaseIndex } from './host/codebaseIndex';
 import { Navigator } from './host/explore';
 import { FlowHistory, revealLoc } from './host/history';
+import { languageServerTimeouts, SLOW_SERVER_NOTE } from './host/languageServer';
 import { chooseProvider, providerLabel, resolveLlm, setApiKey } from './host/llm';
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -125,8 +126,9 @@ async function run(
           panel.post({ type: 'loading', message });
         },
       };
+      const timeoutsBefore = languageServerTimeouts();
       try {
-        const graph = await build(session);
+        const graph = withSlowServerNote(await build(session), timeoutsBefore);
         if (token.isCancellationRequested) return;
         panel.post({ type: 'graph', graph });
         await history.add(question, graph);
@@ -159,8 +161,9 @@ async function openMap(context: vscode.ExtensionContext, navigator: Navigator, t
       lastMessage = message;
     },
   };
+  const timeoutsBefore = languageServerTimeouts();
   try {
-    let graph = await navigator.view(target, session);
+    let graph = withSlowServerNote(await navigator.view(target, session), timeoutsBefore);
     clearTimeout(slow);
     if (cts.token.isCancellationRequested) return;
     if (resolved.note) graph = { ...graph, notes: [...(graph.notes ?? []), resolved.note] };
@@ -172,6 +175,12 @@ async function openMap(context: vscode.ExtensionContext, navigator: Navigator, t
     console.error('[CodeGlass]', err);
     panel.post({ type: 'error', message: err instanceof Error ? err.message : String(err) });
   }
+}
+
+/** If a language-server request timed out while building this graph, say that calls may be missing. */
+function withSlowServerNote(graph: FlowGraph, timeoutsBefore: number): FlowGraph {
+  if (languageServerTimeouts() === timeoutsBefore || graph.notes?.includes(SLOW_SERVER_NOTE)) return graph;
+  return { ...graph, notes: [...(graph.notes ?? []), SLOW_SERVER_NOTE] };
 }
 
 export function deactivate(): void {}

@@ -2,9 +2,11 @@
   <img src="media/icon.png" width="96" height="96" alt="CodeGlass logo">
 </p>
 
-# CodeGlass: Codebase Map & Code Flow Visualizer for VS Code
+# CodeGlass: Codebase Map, Call Graph & Code Flow Diagrams for VS Code
 
-**CodeGlass is a free VS Code extension that shows how a TypeScript or JavaScript codebase works.** It draws a map of the codebase that you can zoom into, from folders to files to functions. It also draws step-by-step flow diagrams for questions like *"how does login work?"*, and every box links to the exact line of code. CodeGlass understands NestJS routes, guards, dependency injection, events and queues. It can explain the code using Claude, GitHub Copilot, Codex, Ollama or any other AI, or fully offline.
+**CodeGlass is a free VS Code extension that shows how a TypeScript or JavaScript codebase works.** It draws a map of the codebase that you can zoom into, from folders to files to functions. It also draws call graphs and step-by-step flow diagrams for questions like *"how does login work?"*, and every box links to the exact line of code. CodeGlass understands NestJS routes, guards, dependency injection, events and queues. It works on projects of any size, from a few files to monorepos with tens of thousands. It can explain the code using Claude, GitHub Copilot, Codex, Ollama or any other AI, or fully offline.
+
+[Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=sounak001.codeglass) · works with TypeScript, JavaScript, React, Next.js, Express, NestJS and Node.js
 
 ![CodeGlass codebase map of a NestJS app, with AI descriptions of each part](media/screenshots/map.png)
 
@@ -34,7 +36,7 @@ Ask a question in plain English ("How does authentication work?") or right-click
 
 ### NestJS-aware
 
-- **HTTP routes are entry points.** `@Controller` and `@Get`/`@Post`/…, with the `setGlobalPrefix` prefix, become routes like `POST /api/auth/login`. The map has an **API routes** level: controllers → routes → each route's flow.
+- **HTTP routes are entry points.** `@Controller` and `@Get`/`@Post`/…, with the `setGlobalPrefix` prefix, become routes like `POST /api/auth/login`. Paths written as constants, such as `@Controller(RouteKey.Users)`, are resolved too. The map has an **API routes** level: controllers → routes → each route's flow.
 - **The request pipeline, in order:** guards → interceptors → pipes → handler. `AuthGuard('jwt')` is followed into your Passport `JwtStrategy.validate()`.
 - **Dependency injection:** calls through an interface or injection token (`@Inject(USER_REPO) repo: UserRepository`) are followed to the implementing class.
 - **Events, queues and microservices:** `emit('user.created')` is linked to its `@OnEvent` listener, `queue.add('welcome')` to its `@Process` worker (Bull and BullMQ), and `client.send()` to its `@MessagePattern` handler.
@@ -43,9 +45,19 @@ Ask a question in plain English ("How does authentication work?") or right-click
 
 Pick the AI you already use: **Claude Code**, **GitHub Copilot** (or any VS Code chat model), **Codex**, **OpenCode**, **Gemini CLI**, the **Anthropic API**, any **OpenAI-compatible** API, a local **Ollama** model, or your own command. Or use **Offline mode**, where nothing leaves your machine.
 
-### Fast on large codebases and monorepos
+### Fast and light on large codebases and monorepos
 
-The map never analyses everything in detail. A one-time scan reads only `import` lines (about 1 second for 20,000 files in testing) and stays up to date as files change. Each level is built only when you open it, usually in tens of milliseconds. Path aliases from `tsconfig.json` and monorepo workspace packages are resolved.
+CodeGlass is built to stay out of your way on big repos:
+
+- **Nothing runs until you use it.** No indexing on startup.
+- **One quick scan.** The map reads only `import` lines, once. On the VS Code repository itself (about 17,000 files and 180,000 imports) the scan takes about 2 seconds and the index uses a few MB of memory.
+- **Every level in milliseconds.** Each level of the map is built only when you open it: 30–50 ms on the VS Code repository, under 10 ms on a typical app.
+- **Kept current cheaply.** File changes are applied in batches, so a `git checkout` or `npm install` touching thousands of files costs one quick update.
+- **Readable at any size.** Each level shows at most 40 parts and the 120 strongest connections.
+- **Respects your excludes.** `node_modules`, build output, minified files, `files.exclude`, `search.exclude` and `codeglass.exclude` are skipped.
+- **Light on the language server.** Flows reuse the TypeScript server VS Code already runs, without opening extra editors.
+
+Path aliases from `tsconfig.json` and monorepo workspace packages (npm, yarn and pnpm workspaces) are resolved.
 
 ## Quick start
 
@@ -97,7 +109,35 @@ Yes. It understands controllers and routes, guards (including Passport strategie
 
 ### Does it work on large codebases and monorepos?
 
-Yes. The codebase map's import scan took about 1 second for 20,000 files in testing, and each level is built only when you open it. Each level shows at most 40 parts and the 120 strongest connections, so even huge repos stay readable. Monorepo packages and `tsconfig` path aliases are resolved.
+Yes. On the VS Code repository (about 17,000 files), the one-time import scan takes about 2 seconds and each map level builds in 30–50 ms. Each level shows at most 40 parts and the 120 strongest connections, so even huge repos stay readable. Monorepo packages and `tsconfig` path aliases are resolved. To leave generated or vendored folders out, add them to `codeglass.exclude`.
+
+### Will CodeGlass slow down VS Code?
+
+No. Nothing runs at startup; the first scan happens when you first open the map. The index takes a few MB of memory even for very large repos, and file changes are applied in batches. Flows use the TypeScript language server VS Code already runs.
+
+### How do I generate a call graph for a TypeScript or JavaScript project?
+
+Right-click a function and choose **Show Flow From Here**. CodeGlass follows every call from that function through your code (up to `codeglass.maxDepth` levels) and draws the call graph, with library calls shown as dashed boxes. To see which functions in one file call each other, open that file in the codebase map.
+
+### How do I see a dependency graph of folders and files?
+
+Open **CodeGlass: Show Codebase Map**. Each level is a dependency graph of the parts inside a folder: arrows show which folder or file imports which, and thicker arrows mean more imports. Click a part to see the dependency graph inside it. You can also right-click any folder in the Explorer and choose **Show in Codebase Map**.
+
+### Does CodeGlass work with React, Next.js, Express or Vue?
+
+CodeGlass works with any TypeScript or JavaScript code, including React and Next.js (`.tsx`/`.jsx`), Express, Fastify and plain Node.js. Flows follow function calls through VS Code's TypeScript language server. NestJS gets extra support for routes, guards, DI, events and queues. Vue and Svelte single-file components aren't analysed yet, but their `.ts`/`.js` files are.
+
+### How is CodeGlass different from Madge or dependency-cruiser?
+
+Madge and dependency-cruiser are command-line tools that produce a module dependency graph as an image or report. CodeGlass works inside VS Code and is interactive: you start from a map of the whole codebase and click down through folders and files to individual functions and their step-by-step call flows, and every box opens the code. It can also explain each step in plain English.
+
+### How do I onboard onto a new codebase quickly?
+
+Open the codebase map to see the main parts and how they depend on each other, with a one-line description of each. Then ask about the features you need, such as "How does checkout work?", to get each one as a numbered flow you can click through.
+
+### Does CodeGlass work in Restricted Mode (untrusted workspaces)?
+
+Yes. In Restricted Mode, CodeGlass ignores workspace settings that run a command or choose where code is sent (AI provider, model, CLI path, custom command and API URLs), so a repository can't change them. Your own user settings still apply.
 
 ### Which languages does CodeGlass support?
 
@@ -147,6 +187,7 @@ CLI tools run in a temporary folder, not your project, with their tools disabled
 | `codeglass.openaiBaseUrl` | OpenAI | Base URL for the OpenAI-compatible provider |
 | `codeglass.ollamaUrl` | `http://localhost:11434` | Ollama server |
 | `codeglass.timeoutSeconds` | 180 | Give up on the AI and show the offline view after this long |
+| `codeglass.exclude` | `[]` | Extra globs to leave out of the map, e.g. `["**/generated/**"]` |
 | `codeglass.maxDepth` | 5 | Call levels to follow from the entry point |
 | `codeglass.maxNodes` | 60 | Stop expanding after this many functions |
 
@@ -155,6 +196,7 @@ CLI tools run in a temporary folder, not your project, with their tools disabled
 - Static analysis can't see calls that only happen at runtime, such as functions passed as callbacks (`app.post('/login', loginHandler)`) or emitters other than the NestJS ones above. In those cases, start from the handler itself with **Show Flow From Here**.
 - In NestJS, global guards and interceptors (`APP_GUARD`, `app.useGlobalGuards`), middleware, exception filters and `@Cron` jobs don't appear in route flows yet.
 - CLI providers take about 20–30 seconds per flow, because each call starts the CLI. APIs and VS Code chat models are faster.
+- Flows use VS Code's TypeScript language server, so they are as fast as it is. The codebase map doesn't depend on it and stays fast at any size. On very large repos made of many separate `tsconfig` projects (VS Code's own repository has dozens), the first flow into a part of the code can take 20 seconds or more while the language server loads that project. CodeGlass never waits forever: after 45 seconds it shows what it found with a note. If the TypeScript server runs out of memory on a huge repo, raise `typescript.tsserver.maxTsServerMemory`.
 
 ## Roadmap
 

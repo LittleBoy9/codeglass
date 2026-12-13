@@ -1,4 +1,7 @@
 import * as vscode from 'vscode';
+import { ask } from './languageServer';
+import { nameQuality, scoreTerms, type SearchTerms } from '../shared/keywords';
+import { readSource } from './source';
 
 export interface Candidate {
   symbol: vscode.SymbolInformation;
@@ -23,41 +26,13 @@ const JS_TS = '**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}';
 /** Some VS Code versions report function symbols as `login()`; strip that. */
 export const symbolName = (s: vscode.SymbolInformation) => s.name.replace(/\(\)$/, '');
 
-const STOP_WORDS = new Set(['how', 'does', 'the', 'what', 'is', 'a', 'an', 'flow', 'work', 'works', 'working', 'of', 'in', 'and', 'for', 'to', 'show', 'me', 'my', 'system', 'when', 'where', 'happens', 'explain', 'code', 'feature', 'with', 'from', 'this', 'that', 'process', 'handled', 'handle']);
-
-/** Common feature words and the identifiers they usually show up as. Used without a model. */
-const SYNONYMS: [RegExp, string[]][] = [
-  [/^(auth\w*|login|log-?in|signin|sign-?in|logout|session|jwt|token)$/, ['auth', 'login', 'signin', 'logout', 'session', 'token', 'jwt', 'password', 'authenticate', 'guard', 'strategy']],
-  [/^(register\w*|signup|sign-?up|onboard\w*)$/, ['register', 'signup', 'createuser', 'onboard', 'invite']],
-  [/^(pay\w*|checkout|billing|invoice\w*|subscri\w*|stripe)$/, ['pay', 'payment', 'checkout', 'charge', 'invoice', 'billing', 'subscription', 'stripe']],
-  [/^(upload\w*|file\w*|storage|attach\w*)$/, ['upload', 'file', 'storage', 'attachment', 'bucket', 's3', 'multipart']],
-  [/^(email\w*|mail\w*|notif\w*)$/, ['email', 'mail', 'notify', 'notification', 'send']],
-  [/^(permission\w*|role\w*|rbac|access|authori\w*)$/, ['permission', 'role', 'rbac', 'policy', 'guard', 'authorize', 'access']],
-  [/^(password|reset|forgot)$/, ['password', 'reset', 'forgot', 'otp', 'verify']],
-  [/^(search\w*|filter\w*|query)$/, ['search', 'filter', 'query', 'find']],
-  [/^(order\w*|cart|purchase\w*)$/, ['order', 'cart', 'checkout', 'purchase']],
-];
-
-/** Split a free-text question into identifier-ish search terms, expanded with common synonyms. */
-export function keywordsFromQuery(query: string): string[] {
-  const words = query.toLowerCase().split(/[^a-z0-9_-]+/).filter((w) => w.length > 2 && !STOP_WORDS.has(w));
-  const out = new Set<string>();
-  for (const w of words) {
-    out.add(w.replace(/-/g, ''));
-    // "authentication" also finds "authenticate", "validation" finds "validate".
-    if (w.length > 7) out.add(w.slice(0, 6));
-    for (const [re, syns] of SYNONYMS) if (re.test(w)) syns.forEach((x) => out.add(x));
-  }
-  return [...out];
-}
-
 const TRUE_CALLABLE = new Set([vscode.SymbolKind.Function, vscode.SymbolKind.Method, vscode.SymbolKind.Constructor]);
 
 /** Does this variable/property declaration hold a function? */
 async function holdsFunction(s: vscode.SymbolInformation): Promise<boolean> {
   try {
-    const doc = await vscode.workspace.openTextDocument(s.location.uri);
-    const head = doc.getText(s.location.range).slice(0, 300);
+    const src = await readSource(s.location.uri);
+    const head = src.get(s.location.range).slice(0, 300);
     const afterName = head.slice(head.indexOf(symbolName(s)) + symbolName(s).length);
     // `= async (a) =>`, `= function`, `= x =>`, and wrapped handlers like `= useCallback(async () =>`.
     return /^\s*(:[^=]*)?[=:]\s*([\w.]+\(\s*)?(async\s+)?(function\b|\([^)]*\)\s*(:[^=]*)?=>|\w+\s*=>)/.test(afterName);
@@ -75,12 +50,7 @@ const ENTRY_LIKE = /(controller|route|router|handler|resolver|endpoint|api\/|pag
  * one in the background if the first search comes back empty.
  */
 async function searchSymbols(keyword: string): Promise<vscode.SymbolInformation[]> {
-  return (
-    (await vscode.commands.executeCommand<vscode.SymbolInformation[] | undefined>(
-      'vscode.executeWorkspaceSymbolProvider',
-      keyword,
-    )) ?? []
-  );
+  return (await ask<vscode.SymbolInformation[]>('vscode.executeWorkspaceSymbolProvider', keyword)) ?? [];
 }
 
 async function warmUpLanguageServer(): Promise<void> {
@@ -88,13 +58,45 @@ async function warmUpLanguageServer(): Promise<void> {
   if (file) await vscode.workspace.openTextDocument(file);
 }
 
-export async function findCandidates(keywords: string[], limit = 50): Promise<Candidate[]> {
+/**
+ * Terms to send to the workspace symbol search. Its matching is fuzzy, so the shortest
+ * form of each typed word ("album" for "albums") also finds the longer ones.
+ * Each search costs tsserver real time on a big repo, so keep the list short.
+ */
+export function symbolQueries(t: SearchTerms): string[] {
+  // Shortest form with at least 4 letters ("save", not "sav"): 3-letter fuzzy searches match almost everything.
+  const own = t.words.map((forms) => {
+    const sorted = [...forms].sort((a, b) => a.length - b.length);
+    return sorted.find((f) => f.length >= 4) ?? sorted[0];
+  });
+  return [...new Set([...own, ...t.related])].slice(0, 16);
+}
+
+/**
+ * A few searches at a time: each one makes tsserver scan every symbol in the project,
+ * and sixteen at once on a big repo just queue up behind each other.
+ */
+async function searchAll(keywords: string[]): Promise<vscode.SymbolInformation[][]> {
+  const out: vscode.SymbolInformation[][] = new Array(keywords.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < keywords.length) {
+      const i = next++;
+      out[i] = await searchSymbols(keywords[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, keywords.length) }, worker));
+  return out;
+}
+
+export async function findCandidates(terms: SearchTerms, limit = 50): Promise<Candidate[]> {
+  const keywords = symbolQueries(terms);
   if (!keywords.length) return [];
 
-  let results = await Promise.all(keywords.map(searchSymbols));
+  let results = await searchAll(keywords);
   if (results.every((r) => r.length === 0)) {
     await warmUpLanguageServer();
-    results = await Promise.all(keywords.map(searchSymbols));
+    results = await searchAll(keywords);
   }
 
   const byKey = new Map<string, Candidate>();
@@ -106,19 +108,9 @@ export async function findCandidates(keywords: string[], limit = 50): Promise<Ca
       const key = `${uri.toString()}#${s.location.range.start.line}`;
       if (byKey.has(key)) continue;
 
-      const name = symbolName(s).toLowerCase();
-      const haystack = `${name} ${s.containerName.toLowerCase()} ${uri.path.toLowerCase()}`;
-      // Best single match, not a sum: a name hit by several synonyms isn't more relevant.
-      let score = 0;
-      for (const k of keywords) {
-        const kw = k.toLowerCase();
-        const m = name === kw ? 3 : name.includes(kw) ? 2 : haystack.includes(kw) ? 1 : 0;
-        if (m > score) score = m;
-      }
+      const name = symbolName(s);
+      let score = scoreTerms(terms, nameQuality(name, `${s.containerName} ${uri.path}`));
       if (score === 0) continue;
-      // Variables and properties only count when they hold a function (`const login = async () => …`),
-      // never locals like `const token = …` inside another function.
-      if (!TRUE_CALLABLE.has(s.kind) && !(await holdsFunction(s))) continue;
       // Functions and methods are better entry points than variables/properties.
       if (s.kind === vscode.SymbolKind.Function || s.kind === vscode.SymbolKind.Method) score += 0.5;
       // Prefer where the flow starts (controllers, routes, handlers) over the helpers they call.
@@ -127,5 +119,22 @@ export async function findCandidates(keywords: string[], limit = 50): Promise<Ca
     }
   }
 
-  return [...byKey.values()].sort((a, b) => b.score - a.score).slice(0, limit);
+  // Variables and properties only count when they hold a function (`const login = async () => …`),
+  // never locals like `const token = …`. Checking means reading the file, so check best-first
+  // and stop early: on a big repo a keyword can match thousands of variables.
+  const out: Candidate[] = [];
+  let checks = 0;
+  for (const c of [...byKey.values()].sort((a, b) => b.score - a.score)) {
+    if (out.length >= limit) break;
+    if (!TRUE_CALLABLE.has(c.symbol.kind)) {
+      if (checks >= MAX_VARIABLE_CHECKS) continue;
+      checks++;
+      if (!(await holdsFunction(c.symbol))) continue;
+    }
+    out.push(c);
+  }
+  return out;
 }
+
+/** Most variable/property declarations read from disk per search. */
+const MAX_VARIABLE_CHECKS = 80;

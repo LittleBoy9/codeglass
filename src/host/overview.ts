@@ -23,7 +23,8 @@ interface Part {
   exports: string[];
 }
 
-const isUnder = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+const isUnder = (p: string, dir: string) =>
+  p === dir || (p.length > dir.length && p.startsWith(dir) && (dir.endsWith(path.sep) || p[dir.length] === path.sep));
 
 /**
  * The parts one level below `scope`: subfolders and files of a folder, or the
@@ -51,9 +52,8 @@ function partsOf(index: Map<string, FileInfo>, scope: string[]): Part[] {
   const dir = scope[0];
   const subdirFiles = new Map<string, FileInfo[]>();
   for (const f of index.values()) {
-    if (!isUnder(f.path, dir)) continue;
-    const rel = path.relative(dir, f.path);
-    const seg = rel.split(path.sep);
+    if (!isUnder(f.path, dir) || f.path === dir) continue;
+    const seg = f.path.slice(dir.endsWith(path.sep) ? dir.length : dir.length + 1).split(path.sep);
     if (seg.length === 1) add(f.path, seg[0], 'file', f);
     else {
       const list = subdirFiles.get(seg[0]);
@@ -66,10 +66,19 @@ function partsOf(index: Map<string, FileInfo>, scope: string[]): Part[] {
     let id = path.join(dir, name);
     let label = name;
     for (;;) {
-      const next = new Set(files.map((f) => path.relative(id, f.path).split(path.sep)));
-      const firsts = new Set([...next].map((s) => (s.length > 1 ? s[0] : '')));
-      if (firsts.size !== 1 || firsts.has('')) break;
-      const [only] = firsts;
+      // Stops at the first file that sits directly in `id` or under a different subfolder.
+      let only: string | undefined;
+      for (const f of files) {
+        const rest = f.path.slice(id.length + 1);
+        const cut = rest.indexOf(path.sep);
+        const first = cut < 0 ? undefined : rest.slice(0, cut);
+        if (first === undefined || (only !== undefined && first !== only)) {
+          only = undefined;
+          break;
+        }
+        only = first;
+      }
+      if (only === undefined) break;
       id = path.join(id, only);
       label = `${label}/${only}`;
     }
@@ -113,13 +122,23 @@ export function buildLevel(index: Map<string, FileInfo>, scope: string[], opts: 
     folded = parts.slice(MAX_PARTS - 1);
     parts = parts.slice(0, MAX_PARTS - 1);
   }
-  const partOf = (p: string) => parts.find((x) => isUnder(p, x.id)) ?? (folded.some((x) => isUnder(p, x.id)) ? FOLDED : undefined);
-  const inScope = (p: string) => scope.some((d) => isUnder(p, d));
+  // Every lookup below is per file, but runs once per import (100k+ on big repos): memoize them.
+  const memo = <T>(fn: (p: string) => T) => {
+    const cache = new Map<string, T>();
+    return (p: string): T => {
+      let v = cache.get(p);
+      if (v === undefined && !cache.has(p)) cache.set(p, (v = fn(p)));
+      return v as T;
+    };
+  };
+  const partOf = memo((p: string) => parts.find((x) => isUnder(p, x.id)) ?? (folded.some((x) => isUnder(p, x.id)) ? FOLDED : undefined));
+  const inScope = memo((p: string) => scope.some((d) => isUnder(p, d)));
 
   // Edges between parts, and to/from the strongest neighbours outside the scope.
-  const edges = new Map<string, FlowEdge & { weight: number }>();
+  // The first import behind each edge becomes its click target; it's turned into a Loc only at the end.
+  const edges = new Map<string, Map<string, { from: string; to: string; weight: number; file: string; line: number }>>();
   const outside = new Map<string, { weight: number }>();
-  const outsideKey = (p: string) => {
+  const outsideKey = memo((p: string) => {
     // The folder next to the scope that contains p: server/src/auth vs server/src/users → users.
     const root = opts.roots.find((r) => isUnder(p, r)) ?? path.dirname(p);
     const scopeDir = scope.length === 1 ? scope[0] : root;
@@ -127,33 +146,36 @@ export function buildLevel(index: Map<string, FileInfo>, scope: string[], opts: 
     while (!isUnder(p, common) && path.dirname(common) !== common) common = path.dirname(common);
     const rel = path.relative(common, p).split(path.sep);
     return rel.length > 1 ? path.join(common, rel[0]) : p;
-  };
-  const addEdge = (from: string, to: string, site: Loc) => {
+  });
+  const addEdge = (from: string, to: string, file: string, line: number) => {
     if (from === to) return;
-    const key = `${from}->${to}`;
-    const e = edges.get(key);
+    let byTo = edges.get(from);
+    if (!byTo) edges.set(from, (byTo = new Map()));
+    const e = byTo.get(to);
     if (e) e.weight++;
-    else edges.set(key, { from, to, callSites: [site], weight: 1 });
+    else byTo.set(to, { from, to, weight: 1, file, line });
   };
 
   for (const f of index.values()) {
     const fromInside = inScope(f.path);
     const fromPart = fromInside ? partOf(f.path) : undefined;
+    // Files outside the scope matter only for their imports into it.
+    if (fromInside && !fromPart) continue;
     for (const imp of f.imports) {
       const toInside = inScope(imp.target);
       if (fromInside && toInside) {
         const toPart = partOf(imp.target);
-        if (fromPart && toPart) addEdge(fromPart.id, toPart.id, pointLoc(f.path, imp.line));
-      } else if (fromInside && fromPart) {
+        if (toPart) addEdge(fromPart!.id, toPart.id, f.path, imp.line);
+      } else if (fromInside) {
         const key = outsideKey(imp.target);
         outside.set(key, { weight: (outside.get(key)?.weight ?? 0) + 1 });
-        addEdge(fromPart.id, key, pointLoc(f.path, imp.line));
+        addEdge(fromPart!.id, key, f.path, imp.line);
       } else if (toInside) {
         const toPart = partOf(imp.target);
         if (!toPart) continue;
         const key = outsideKey(f.path);
         outside.set(key, { weight: (outside.get(key)?.weight ?? 0) + 1 });
-        addEdge(key, toPart.id, pointLoc(f.path, imp.line));
+        addEdge(key, toPart.id, f.path, imp.line);
       }
     }
   }
@@ -230,7 +252,10 @@ export function buildLevel(index: Map<string, FileInfo>, scope: string[], opts: 
   }
 
   const ids = new Set(nodes.map((n) => n.id));
-  let edgeList = [...edges.values()].filter((e) => ids.has(e.from) && ids.has(e.to));
+  let edgeList: (FlowEdge & { weight: number })[] = [...edges.values()]
+    .flatMap((byTo) => [...byTo.values()])
+    .filter((e) => ids.has(e.from) && ids.has(e.to))
+    .map((e) => ({ from: e.from, to: e.to, weight: e.weight, callSites: [pointLoc(e.file, e.line)] }));
   // A level with hundreds of arrows is unreadable: keep the strongest, but at least one per part.
   let notes: string[] | undefined;
   if (edgeList.length > MAX_EDGES) {
