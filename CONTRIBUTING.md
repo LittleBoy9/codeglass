@@ -35,6 +35,9 @@ src/
     nest.ts             NestJS decorators: routes, guards, handlers, strategies (plain Node)
     nestFlow.ts         request pipelines, interface → implementation, event/queue links
     languageServer.ts   every language-server request, with a timeout
+    mcpServer.ts        minimal MCP server (HTTP, tools only, token + host check) (plain Node)
+    agentServer.ts      runs it for the workspace: port, token, "Add to Claude Code"
+    agentTools.ts       the MCP tools: find_entry, flow, overview, dependencies, routes, show
     source.ts           reading source text without opening documents
     history.ts          the "Flows" sidebar
     flowPanel.ts        webview panel, click-to-code
@@ -48,6 +51,7 @@ src/
     narration.ts        applying (and validating) a model's answer
     offline.ts          offline steps, titles and doc comments
     keywords.ts         question → search terms, and scoring functions/routes against them
+    agentText.ts        compact text renderings of flows and map levels for AI agents
   webview/main.ts       SVG graph, sidebar, breadcrumbs, pan/zoom (vanilla TS)
 media/                  webview CSS, icons, README screenshots
 test/                   node:test suites for the plain-Node modules

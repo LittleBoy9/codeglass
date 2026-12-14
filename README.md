@@ -45,6 +45,44 @@ Ask a question in plain English ("How does authentication work?") or right-click
 
 Pick the AI you already use: **Claude Code**, **GitHub Copilot** (or any VS Code chat model), **Codex**, **OpenCode**, **Gemini CLI**, the **Anthropic API**, any **OpenAI-compatible** API, a local **Ollama** model, or your own command. Or use **Offline mode**, where nothing leaves your machine.
 
+### A codebase graph for your AI agent (MCP)
+
+Claude Code, Cursor, Codex and other agents can use CodeGlass too. Instead of rounds of grep and reading whole files, an agent asks CodeGlass and gets the answer in a few hundred tokens, with `file:line` for every step, so it opens only the files it needs:
+
+```
+Flow: POST /api/auth/login  (17 functions)
+1. login (AuthController) [POST /api/auth/login]  server/src/controllers/auth.controller.ts:40
+     calls: 2. login, 17. respondWithCookie
+2. login (AuthService)  server/src/services/auth.service.ts:66
+     calls: 3. getConfig, 8. getByEmail, 9. compareBcrypt, 12. createLoginResponse
+…
+```
+
+Run **CodeGlass: Connect an AI Agent (MCP)…** and choose **Add to Claude Code** (or copy the config for another agent). The agent gets these tools:
+
+| Tool | What the agent gets |
+| --- | --- |
+| `codeglass_find_entry` | Where a feature or request starts: routes, handlers, controllers, ranked |
+| `codeglass_flow` | What runs, step by step, from a function, route or question |
+| `codeglass_overview` | The parts of the project or a folder and which depends on which |
+| `codeglass_dependencies` | What a file imports and what imports it, before changing it |
+| `codeglass_routes` | HTTP routes (NestJS) with guards, interceptors and handlers |
+| `codeglass_show` | Opens the diagram in your VS Code, so you see what the agent is reasoning about |
+
+**Measured, not promised.** We asked the real Claude Code CLI four questions about [Immich](https://github.com/immich-app/immich), a 1,400-file NestJS app: once with only its usual tools, once with CodeGlass connected. Claude chose to use CodeGlass by itself in every run, and the answers were equally accurate.
+
+| Question | Without CodeGlass | With CodeGlass |
+| --- | --- | --- |
+| Overview of how `server/src` is organized | 7 turns · 285k input tokens · $0.30 | **3 turns · 133k · $0.19** |
+| Trace album sharing down to the database write | 7 turns · 291k · $0.29 | 7 turns · 228k · $0.23 |
+| Trace password login down to the session token | 7 turns · 185k · $0.25 | 6 turns · 182k · $0.22 |
+| Which files import `auth.service.ts`? | 5 turns · 132k · $0.18 | 4 turns · 176k · $0.18 |
+| **All four** | **$1.03** | **$0.81 (22% less)** |
+
+Single runs with Claude Code 2.1 (costs as it reports them), so expect some variation. The biggest win is getting oriented: a map of the project in one call instead of a directory crawl. For one file's importers, plain grep was already about as cheap.
+
+The server runs inside VS Code, only on `127.0.0.1`, with a private token, and only after you connect an agent. The tools never call another AI, so they're fast and cost nothing extra. For Claude Code the token is stored in your local Claude config for the project, never in a file you commit.
+
 ### Fast and light on large codebases and monorepos
 
 CodeGlass is built to stay out of your way on big repos:
@@ -120,7 +158,7 @@ Claude (through the Claude Code CLI or the Anthropic API), GitHub Copilot and an
 
 ### Does CodeGlass send my code anywhere?
 
-Only to the AI provider you choose, and only the source of the functions in the flow you asked about, never the whole project. With Offline mode or Ollama, nothing leaves your computer. API keys are kept in VS Code's secret storage.
+Only to the AI provider you choose, and only the source of the functions in the flow you asked about, never the whole project. With Offline mode or Ollama, nothing leaves your computer. API keys are kept in VS Code's secret storage. The agent server (for Claude Code and other agents) is off until you connect an agent, listens only on 127.0.0.1, needs a private token, and sends nothing anywhere itself: it answers the agent running on your machine.
 
 ### Does CodeGlass support NestJS?
 
@@ -166,6 +204,10 @@ TypeScript, JavaScript, Python, Java, Kotlin, C#, Go, Rust, PHP, Ruby, C and C++
 
 Call Hierarchy shows one function's callers or callees as a tree. CodeGlass turns a whole feature into a numbered flow diagram with explanations, and adds what Call Hierarchy can't see: NestJS guards and pipelines, events, queues and interface implementations. It also maps the whole codebase, not just one function.
 
+### How do I give Claude Code, Cursor or Codex a map of my codebase?
+
+Run **CodeGlass: Connect an AI Agent (MCP)…** in VS Code. For Claude Code, choose **Add to Claude Code**; for other agents, copy the MCP config into their settings. The agent can then ask CodeGlass where a feature starts, what a function calls step by step, how folders depend on each other and what imports a file, and gets compact answers with `file:line` instead of searching and reading files itself. In a test on a 1,400-file app, Claude Code with CodeGlass cost 22% less across four questions, and used half the input tokens (3 turns instead of 7) for an architecture overview.
+
 ### Is CodeGlass free?
 
 Yes. CodeGlass is free and released under the MIT license. If you use a paid AI API, that provider's normal pricing applies.
@@ -207,6 +249,7 @@ CLI tools run in a temporary folder, not your project, with their tools disabled
 | `codeglass.ollamaUrl` | `http://localhost:11434` | Ollama server |
 | `codeglass.timeoutSeconds` | 180 | Give up on the AI and show the offline view after this long |
 | `codeglass.exclude` | `[]` | Extra globs to leave out of the map, e.g. `["**/generated/**"]` |
+| `codeglass.agentServer.port` | `0` | Port for the agent server (MCP). `0` picks a stable port per project |
 | `codeglass.maxDepth` | 5 | Call levels to follow from the entry point |
 | `codeglass.maxNodes` | 60 | Stop expanding after this many functions |
 

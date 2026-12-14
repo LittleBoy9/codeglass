@@ -7,6 +7,8 @@ import { Navigator } from './host/explore';
 import { FlowHistory, revealLoc } from './host/history';
 import { languageServerTimeouts, SLOW_SERVER_NOTE } from './host/languageServer';
 import { chooseProvider, providerLabel, resolveLlm, setApiKey } from './host/llm';
+import { AgentServer } from './host/agentServer';
+import { AGENT_INSTRUCTIONS, agentTools } from './host/agentTools';
 
 export function activate(context: vscode.ExtensionContext): void {
   // Activity bar → "Flows": recent flows per workspace, each expandable into its steps.
@@ -19,23 +21,42 @@ export function activate(context: vscode.ExtensionContext): void {
   const showMap = (target: string) => openMap(context, navigator, target);
   FlowPanel.onDrill = showMap;
 
+  // MCP server for AI agents (Claude Code, Cursor, Codex…). Its own Navigator, so an agent's
+  // request never cancels what the user is looking at.
+  const agentNavigator = new Navigator(index);
+  const tools = agentTools({
+    index,
+    navigator: agentNavigator,
+    showMap,
+    showFlow: async (graph, question) => {
+      FlowPanel.show(context.extensionUri).post({ type: 'graph', graph });
+      await history.add(question, graph);
+    },
+  });
+  const agent = new AgentServer(context, String(context.extension.packageJSON.version ?? ''), AGENT_INSTRUCTIONS, () => tools);
+  void agent.restore();
+
   // Status bar entry, so CodeGlass is easy to find: click to explain a feature.
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
   status.command = 'codeglass.menu';
   status.text = '$(type-hierarchy) CodeGlass';
   const updateTooltip = () => {
     status.tooltip = new vscode.MarkdownString(
-      `**CodeGlass**: map the codebase or explain a feature\n\nAI: ${providerLabel()}\n\n[Change AI provider](command:codeglass.chooseProvider)`,
+      `**CodeGlass**: map the codebase or explain a feature\n\nAI: ${providerLabel()}\n\n[Change AI provider](command:codeglass.chooseProvider)\n\n` +
+        (agent.url ? `Agent server: on (${agent.url}) · [Manage](command:codeglass.connectAgent)` : `[Connect an AI agent (MCP)](command:codeglass.connectAgent)`),
     );
-    status.tooltip.isTrusted = { enabledCommands: ['codeglass.chooseProvider'] };
+    status.tooltip.isTrusted = { enabledCommands: ['codeglass.chooseProvider', 'codeglass.connectAgent'] };
   };
   updateTooltip();
   status.show();
+
+  agent.onDidChange.event(updateTooltip);
 
   context.subscriptions.push(
     status,
     tree,
     index,
+    agent,
 
     vscode.commands.registerCommand('codeglass.overview', () => showMap('root')),
     vscode.commands.registerCommand('codeglass.overviewHere', async (uri?: vscode.Uri) => {
@@ -51,6 +72,7 @@ export function activate(context: vscode.ExtensionContext): void {
           { label: '$(question) Explain a feature…', detail: 'e.g. "How does login work?"', command: 'codeglass.explainFeature' },
           { label: '$(type-hierarchy) Flow from the function at the cursor', detail: 'Everything the current function calls, step by step', command: 'codeglass.flowFromHere' },
           { label: '$(settings-gear) Choose AI provider…', detail: `Now: ${providerLabel()}`, command: 'codeglass.chooseProvider' },
+          { label: '$(plug) Connect an AI agent (MCP)…', detail: agent.url ? `On: ${agent.url}` : 'Let Claude Code, Cursor or Codex use the codebase map and flows', command: 'codeglass.connectAgent' },
         ],
         { title: 'CodeGlass' },
       );
@@ -89,6 +111,43 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
 
     vscode.commands.registerCommand('codeglass.setApiKey', () => setApiKey(context)),
+
+    vscode.commands.registerCommand('codeglass.connectAgent', async () => {
+      let server;
+      try {
+        server = await agent.start();
+      } catch (err) {
+        void vscode.window.showErrorMessage(`CodeGlass: ${err instanceof Error ? err.message : String(err)}`);
+        return;
+      }
+      const pick = await vscode.window.showQuickPick(
+        [
+          { id: 'claude', label: '$(plug) Add to Claude Code', detail: 'Runs "claude mcp add" for this project (local scope: kept in your Claude config, never committed)' },
+          { id: 'copy-claude', label: '$(copy) Copy the Claude Code command', detail: 'To run it yourself in a terminal in this project' },
+          { id: 'copy-json', label: '$(json) Copy MCP config for other agents', detail: 'Cursor, Windsurf, Codex, VS Code (.vscode/mcp.json): an HTTP server with a token header' },
+          { id: 'stop', label: '$(debug-stop) Stop the agent server', detail: `Running at ${server.url}` },
+        ],
+        { title: `CodeGlass agent server: ${server.url}`, placeHolder: 'Agents connect while this VS Code window is open' },
+      );
+      if (!pick) return;
+      if (pick.id === 'stop') {
+        await agent.stop();
+        void vscode.window.showInformationMessage('CodeGlass: agent server stopped. It stays off until you connect an agent again.');
+      } else if (pick.id === 'copy-claude') {
+        await vscode.env.clipboard.writeText(agent.claudeCommand(server));
+        void vscode.window.showInformationMessage('CodeGlass: command copied. Run it in a terminal in this project, then start a new Claude Code session.');
+      } else if (pick.id === 'copy-json') {
+        await vscode.env.clipboard.writeText(agent.jsonConfig(server));
+        void vscode.window.showInformationMessage('CodeGlass: MCP config copied. Paste it into your agent\'s MCP settings. It contains a private token: keep it out of git.');
+      } else {
+        try {
+          await agent.addToClaudeCode(server);
+          void vscode.window.showInformationMessage('CodeGlass: added to Claude Code for this project. Start a new Claude Code session here (or run /mcp) to use it.');
+        } catch (err) {
+          void vscode.window.showErrorMessage(`CodeGlass: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+    }),
 
     vscode.commands.registerCommand('codeglass.openFlow', (id: string) => {
       const entry = history.get(id);

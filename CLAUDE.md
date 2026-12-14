@@ -27,7 +27,7 @@ Always run `npm run typecheck && npm test` after changes, and `npm run build` be
 
 ## Rules that aren't obvious from the code
 
-- **Plain-Node modules must stay plain.** `src/shared/*`, `host/indexer.ts`, `host/langs.ts`, `host/overview.ts`, `host/nest.ts`, `host/llm/cliRunner.ts` are unit-tested by Node's type stripping. In those files: no `vscode` import, runtime relative imports need an explicit `.ts` extension (`import { parseNest } from './nest.ts'`; type-only imports may omit it), and no TS-only runtime syntax (constructor parameter properties, enums, namespaces).
+- **Plain-Node modules must stay plain.** `src/shared/*`, `host/indexer.ts`, `host/langs.ts`, `host/mcpServer.ts`, `host/overview.ts`, `host/nest.ts`, `host/llm/cliRunner.ts` are unit-tested by Node's type stripping. In those files: no `vscode` import, runtime relative imports need an explicit `.ts` extension (`import { parseNest } from './nest.ts'`; type-only imports may omit it), and no TS-only runtime syntax (constructor parameter properties, enums, namespaces).
 - **Never trust model output.** Models refer to nodes only by aliases (`n1`, `n2`…) from `aliasNodes()`; `applyNarration()` / `describeLevel()` drop anything that isn't in the real graph. Keep it that way: a click must always land on real code.
 - **Offline must always work.** Any AI failure becomes a note on the graph plus the offline view, never an error screen.
 - **Stay light.** One runtime dependency (`@anthropic-ai/sdk`), built separately into `dist/anthropic-sdk.js` (see `esbuild.mjs`) and loaded with a dynamic `import()` only when that provider is used, so activation loads ~100 KB. No React/graph libraries in the webview. Discuss any new dependency first.
@@ -47,6 +47,12 @@ Unit tests don't cover the language-server parts. For those, run the extension i
 - Open `sample/` (Express-style auth) or `sample-nest/` (NestJS) as the workspace, wait until `vscode.prepareCallHierarchy` returns items (tsserver warm-up), then call `flowFromPosition`, `explainFeature` or `Navigator.view`.
 - VS Code 1.95 reports workspace symbol names with a `()` suffix (`loginHandler()`); `symbolName()` strips it.
 - To check the webview visually, load `dist/webview.js` + `media/webview.css` in an HTML page that stubs `acquireVsCodeApi()` and posts a `graph` message, then screenshot with headless Chrome (`--headless=new --screenshot`). README screenshots in `media/screenshots/` are made this way from real graphs of `sample-nest/`.
+
+## AI agents (MCP)
+
+- `agentServer.ts` runs `mcpServer.ts` (hand-written Streamable HTTP, JSON responses only, no SDK dependency) on 127.0.0.1 with a per-workspace port (`portFor`) and token (workspaceState). Off until **Connect an AI Agent** is used once, then restored on activation. Keep it that way: no listening socket for users who never asked.
+- Tools in `agentTools.ts` never call a language model (the caller is the AI) and return compact text from `shared/agentText.ts`: file:line for everything, no source code. Agent tools use their own `Navigator` so they never cancel the user's view.
+- Security: loopback only, bearer token, Host header must be 127.0.0.1/localhost (DNS rebinding). "Add to Claude Code" uses `claude mcp add --scope local` so the token is never in a committed file. `--header` must come after the URL (it's variadic).
 
 ## Other languages
 

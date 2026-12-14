@@ -2,6 +2,15 @@
 
 All notable changes to CodeGlass are listed here.
 
+## 0.7.0 (2026-12-14)
+
+A codebase graph for AI agents.
+
+- **MCP server for Claude Code, Cursor, Codex and other agents.** Run **CodeGlass: Connect an AI Agent (MCP)…** and choose **Add to Claude Code** (or copy the config). Agents get six tools: `codeglass_find_entry` (where a feature starts), `codeglass_flow` (what runs, step by step), `codeglass_overview` (parts and dependencies of a folder), `codeglass_dependencies` (what a file imports and what imports it), `codeglass_routes` (NestJS routes) and `codeglass_show` (opens the diagram in your editor).
+- Answers are compact text with `file:line` for every item and no source code, so an agent spends far fewer tokens finding its way. Measured with the Claude Code CLI on Immich (1,400 files): 22% lower cost across four questions, and an architecture overview in 3 turns instead of 7 with half the input tokens. For one file's importers, grep was already about as cheap.
+- Local and private: the server runs inside VS Code on 127.0.0.1 with a per-project token, only after you connect an agent. It never calls another AI. For Claude Code the token goes into your local Claude config for the project, not a committed file.
+- New setting `codeglass.agentServer.port` (0 = a stable port per project).
+
 ## 0.6.0 (2026-12-14)
 
 Beyond JavaScript: Python, Java, C#, Go, Rust, PHP, Ruby, C/C++ and Kotlin.

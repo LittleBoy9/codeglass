@@ -125,6 +125,21 @@ export async function explainFeature(question: string, s: Session): Promise<Flow
   return explain(graph, question, s);
 }
 
+/** Ranked places where a feature may start (routes first), without asking a model. For agents. */
+export async function rankEntryPoints(question: string, s: Session): Promise<Candidate[]> {
+  const terms = searchTerms(question);
+  return mergeRouteCandidates(await findCandidates(terms), await routeCandidates(s, terms));
+}
+
+/** The flow starting at one candidate (a route's whole request pipeline, or its call graph), offline. */
+export async function flowFromCandidate(c: Candidate, s: Session): Promise<FlowGraph> {
+  if (c.route && s.index) return explain(await routeFlow(c.route, s.index, buildOptions(s), s.token), c.route.fullPath, { ...s, llm: undefined });
+  const roots = await prepareCandidate(c);
+  if (!roots.length) throw new UserError(`Could not follow calls from ${symbolName(c.symbol)}.`);
+  const graph = await buildCallGraph(roots, buildOptions(s), s.token);
+  return explain(graph, `What happens when ${graph.title} runs?`, { ...s, llm: undefined });
+}
+
 /** Right-click → "Show Flow From Here". */
 export async function flowFromPosition(uri: vscode.Uri, position: vscode.Position, s: Session): Promise<FlowGraph> {
   const timeoutsBefore = languageServerTimeouts();

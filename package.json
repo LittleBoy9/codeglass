@@ -2,7 +2,7 @@
   "name": "codeglass",
   "displayName": "CodeGlass: Codebase Map, Call Graph & Code Flow Diagrams",
   "description": "See how any codebase works: an interactive codebase map, call graphs and step-by-step code flow diagrams, every box linked to code. TypeScript, JavaScript, Python, Java, C#, Go, Rust, PHP and more. NestJS-aware. Works with Claude, Copilot, Ollama or offline.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "littleboy",
   "license": "MIT",
   "preview": true,
@@ -59,7 +59,7 @@
     "copilot",
     "ollama",
     "offline",
-    "documentation"
+    "mcp"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
@@ -159,6 +159,12 @@
         "command": "codeglass.menu",
         "title": "Open Menu",
         "category": "CodeGlass"
+      },
+      {
+        "command": "codeglass.connectAgent",
+        "title": "Connect an AI Agent (MCP)…",
+        "category": "CodeGlass",
+        "icon": "$(plug)"
       }
     ],
     "menus": {
@@ -320,6 +326,13 @@
           "minimum": 5,
           "maximum": 300,
           "description": "Stop expanding the graph after this many functions."
+        },
+        "codeglass.agentServer.port": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 65535,
+          "markdownDescription": "Port for the CodeGlass agent server (MCP) that AI agents such as Claude Code connect to. `0` picks a stable port per project. It only listens on 127.0.0.1 and needs a token. Turn it on with **CodeGlass: Connect an AI Agent (MCP)…**."
         }
       }
     },

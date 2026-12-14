@@ -39,7 +39,7 @@
   "applicationCategory": "DeveloperApplication",
   "applicationSubCategory": "Code visualization",
   "operatingSystem": "Windows, macOS, Linux",
-  "softwareVersion": "0.6.0",
+  "softwareVersion": "0.7.0",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -60,6 +60,8 @@
       "acceptedAnswer": { "@type": "Answer", "text": "Install CodeGlass, right-click a function name in any supported language and choose Show Flow From Here. CodeGlass draws everything that function calls as a numbered, step-by-step diagram. Click any step to open that code." } },
     { "@type": "Question", "name": "Which languages does CodeGlass support?",
       "acceptedAnswer": { "@type": "Answer", "text": "The codebase map works for TypeScript, JavaScript, Python, Java, Kotlin, C#, Go, Rust, PHP, Ruby, C and C++, because CodeGlass reads the imports itself. Flows and call graphs use the language server of that language's VS Code extension: built in for TypeScript and JavaScript, and with the usual extension for the others, such as Pylance for Python, the Extension Pack for Java, C# Dev Kit, the Go extension, rust-analyzer, Intelephense for PHP, Ruby LSP, and C/C++ or clangd. When an extension has no call hierarchy, CodeGlass follows Go to Definition instead. Flows have been tested on real projects in TypeScript, JavaScript, Python, Java, Rust, PHP and C; C#, Go, Kotlin and Ruby are expected to work but not yet tested." } },
+    { "@type": "Question", "name": "Can Claude Code, Cursor or Codex use CodeGlass to understand my codebase?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. CodeGlass runs a local MCP server inside VS Code. Run CodeGlass: Connect an AI Agent (MCP) and choose Add to Claude Code, or copy the MCP config for another agent. The agent gets tools to find where a feature starts, trace what runs step by step, see how folders depend on each other and what imports a file, with compact file:line answers instead of grepping and reading whole files. In a test on a 1,400-file app, Claude Code cost 22% less across four questions." } },
     { "@type": "Question", "name": "How do I see an architecture or dependency diagram of a codebase in VS Code?",
       "acceptedAnswer": { "@type": "Answer", "text": "Run CodeGlass: Show Codebase Map. It shows the top-level parts of your workspace and which part imports which. Click any part to zoom into its folders, files and functions." } },
     { "@type": "Question", "name": "Does CodeGlass work offline, without AI?",
@@ -527,10 +529,10 @@ footer { margin-top: 110px; border-top: 1px solid var(--rule-2); }
         <rect x="10.6" y="7.6" width="5.8" height="3.8" rx=".6"/><rect x="6.6" y="15.4" width="5.2" height="3.6" rx=".6"/><rect x="15.2" y="15.4" width="5.2" height="3.6" rx=".6"/>
         <path d="M13.5 11.4v2M9.2 15.4v-.9h8.6v.9"/>
       </svg>
-      <b>CodeGlass</b><small>Field manual · rev 0.6.0</small>
+      <b>CodeGlass</b><small>Field manual · rev 0.7.0</small>
     </a>
     <nav class="toc-top" aria-label="Chapters">
-      <a href="#map">§01 Map</a><a href="#flows">§02 Flows</a><a href="#languages">§03 Languages</a><a href="#ai">§04 AI</a><a href="#scale">§05 Scale</a><a href="#notes">§06 Notes</a>
+      <a href="#map">§01 Map</a><a href="#flows">§02 Flows</a><a href="#languages">§03 Languages</a><a href="#ai">§04 AI</a><a href="#agents">§05 Agents</a><a href="#scale">§06 Scale</a><a href="#notes">§07 Notes</a>
     </nav>
     <div class="mast-right">
       <button class="btn theme-btn" id="theme" type="button" aria-label="Switch between paper and blueprint themes">
@@ -555,9 +557,10 @@ footer { margin-top: 110px; border-top: 1px solid var(--rule-2); }
       <li><a href="#flows"><span>§02</span>Flows</a></li>
       <li><a href="#languages"><span>§03</span>Languages</a></li>
       <li><a href="#ai"><span>§04</span>Your AI</a></li>
-      <li><a href="#scale"><span>§05</span>Big repos</a></li>
-      <li><a href="#notes"><span>§06</span>Field notes</a></li>
-      <li><a href="#install"><span>§07</span>Install</a></li>
+      <li><a href="#agents"><span>§05</span>Your agent</a></li>
+      <li><a href="#scale"><span>§06</span>Big repos</a></li>
+      <li><a href="#notes"><span>§07</span>Field notes</a></li>
+      <li><a href="#install"><span>§08</span>Install</a></li>
     </ol>
   </aside>
 
@@ -752,8 +755,45 @@ footer { margin-top: 110px; border-top: 1px solid var(--rule-2); }
     </section>
 
     <!-- §05 ---------------------------------------------------------------->
+    <section class="chapter" id="agents" data-ch="agents" aria-labelledby="h-agents">
+      <div class="ch-head"><span class="ch-no">§05</span><h2 id="h-agents">A map for your <em>agent</em>, too.</h2></div>
+      <div class="ch-body">
+        <div class="cols-wide">
+          <div>
+            <p class="lede">Claude Code, Cursor and Codex can ask CodeGlass instead of grepping. One call returns the shape of the code in a few hundred tokens, with <code>file:line</code> for every step, so the agent opens only the files it needs.</p>
+            <ul class="bullets">
+              <li><b>Six tools.</b> <code>find_entry</code>, <code>flow</code>, <code>overview</code>, <code>dependencies</code>, <code>routes</code>, and <code>show</code>, which opens the diagram in your editor.</li>
+              <li><b>Real symbols.</b> Built from the import graph and the language server, not guessed.</li>
+              <li><b>Local and private.</b> Runs inside VS Code on 127.0.0.1 with a token, only after you connect an agent. It never calls another AI.</li>
+            </ul>
+            <ul class="spec">
+              <li><span class="lbl">Project overview, turns</span><span class="dots"></span><span class="val">7 → 3</span></li>
+              <li><span class="lbl">Project overview, input tokens</span><span class="dots"></span><span class="val">−53<small>%</small></span></li>
+              <li><span class="lbl">Four questions, cost</span><span class="dots"></span><span class="val">−22<small>%</small></span></li>
+              <li><span class="lbl">A traced flow, as text</span><span class="dots"></span><span class="val">~400<small>tokens</small></span></li>
+            </ul>
+            <p class="cap">Claude Code CLI on Immich (1,400 files), four questions, with and without CodeGlass. Single runs, equally accurate answers. For one file's importers, grep was already about as cheap.</p>
+          </div>
+<pre class="term"><span class="c"># Command Palette</span>
+<span class="p">›</span> CodeGlass: Connect an AI Agent (MCP)…
+<span class="p">›</span> Add to Claude Code
+
+<span class="c"># what the agent gets back</span>
+Flow: POST /api/auth/login  (17 functions)
+1. login (AuthController)  [POST /api/auth/login]
+   server/src/controllers/auth.controller.ts:40
+2. login (AuthService)
+   server/src/services/auth.service.ts:66
+   calls: getByEmail, compareBcrypt,
+          createLoginResponse
+<span class="c">…</span></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- §06 ---------------------------------------------------------------->
     <section class="chapter" id="scale" data-ch="scale" aria-labelledby="h-scale">
-      <div class="ch-head"><span class="ch-no">§05</span><h2 id="h-scale">Built for <em>very</em> big repos.</h2></div>
+      <div class="ch-head"><span class="ch-no">§06</span><h2 id="h-scale">Built for <em>very</em> big repos.</h2></div>
       <div class="ch-body">
         <div class="cols-wide">
           <ul class="bullets">
@@ -777,26 +817,27 @@ footer { margin-top: 110px; border-top: 1px solid var(--rule-2); }
       </div>
     </section>
 
-    <!-- §06 ---------------------------------------------------------------->
+    <!-- §07 ---------------------------------------------------------------->
     <section class="chapter" id="notes" data-ch="notes" aria-labelledby="h-notes">
-      <div class="ch-head"><span class="ch-no">§06</span><h2 id="h-notes">Field <em>notes</em>.</h2></div>
+      <div class="ch-head"><span class="ch-no">§07</span><h2 id="h-notes">Field <em>notes</em>.</h2></div>
       <div class="ch-body">
         <div class="qa">
           <article><h3><span>Q.01</span>How do I visualize the code flow of a function in VS Code?</h3><p>Right-click a function name in any supported language and choose <b>Show Flow From Here</b>. CodeGlass draws everything that function calls as numbered steps. Click any step to open that code.</p></article>
           <article><h3><span>Q.02</span>Which languages does CodeGlass support?</h3><p>The map works for TypeScript, JavaScript, Python, Java, Kotlin, C#, Go, Rust, PHP, Ruby, C and C++. Flows use the language server of that language's VS Code extension: built in for TypeScript and JavaScript, and with the usual extension for the rest, such as Pylance, the Extension Pack for Java, C# Dev Kit, Go, rust-analyzer, Intelephense, Ruby LSP, or C/C++ and clangd. Without call hierarchy, CodeGlass follows Go to Definition. Tested on real projects: TS/JS, Python, Java, Rust, PHP, C. Expected to work, not yet tested: C#, Go, Kotlin, Ruby.</p></article>
-          <article><h3><span>Q.03</span>How do I get an architecture or dependency diagram?</h3><p>Run <b>CodeGlass: Show Codebase Map</b>. Each level is a dependency graph of the parts inside a folder, with thicker arrows for more imports. Click a part to see inside it.</p></article>
-          <article><h3><span>Q.04</span>Does it work without AI?</h3><p>Yes. Offline mode follows calls with the language server, numbers the steps in execution order, and takes descriptions from your doc comments and READMEs. Nothing leaves your machine.</p></article>
-          <article><h3><span>Q.05</span>Will it slow down VS Code on a big repo?</h3><p>No. Nothing runs at startup. The first scan takes about 2 seconds for the 17,000-file VS Code repository and uses a few MB of memory. File changes are applied in batches, and flows have a time limit.</p></article>
-          <article><h3><span>Q.06</span>How is this different from Madge or dependency-cruiser?</h3><p>Those are command-line tools that output a module graph as an image or report. CodeGlass is interactive and lives in your editor: from a map of the whole codebase down to single functions and their step-by-step call flows, with every box opening the code.</p></article>
-          <article><h3><span>Q.07</span>Does CodeGlass send my code anywhere?</h3><p>Only to the AI provider you choose, and only the functions in the flow you asked about. With Offline or Ollama, nothing leaves your computer.</p></article>
-          <article><h3><span>Q.08</span>Is it free?</h3><p>Yes, free and open source under the MIT license. If you use a paid AI API, that provider's normal pricing applies.</p></article>
+          <article><h3><span>Q.03</span>Can Claude Code, Cursor or Codex use CodeGlass?</h3><p>Yes. Run <b>CodeGlass: Connect an AI Agent (MCP)…</b> and choose <b>Add to Claude Code</b>, or copy the MCP config for another agent. The agent can then ask where a feature starts, what runs step by step, how folders depend on each other and what imports a file, and gets compact answers with file:line. In a test on a 1,400-file app, Claude Code cost 22% less across four questions.</p></article>
+          <article><h3><span>Q.04</span>How do I get an architecture or dependency diagram?</h3><p>Run <b>CodeGlass: Show Codebase Map</b>. Each level is a dependency graph of the parts inside a folder, with thicker arrows for more imports. Click a part to see inside it.</p></article>
+          <article><h3><span>Q.05</span>Does it work without AI?</h3><p>Yes. Offline mode follows calls with the language server, numbers the steps in execution order, and takes descriptions from your doc comments and READMEs. Nothing leaves your machine.</p></article>
+          <article><h3><span>Q.06</span>Will it slow down VS Code on a big repo?</h3><p>No. Nothing runs at startup. The first scan takes about 2 seconds for the 17,000-file VS Code repository and uses a few MB of memory. File changes are applied in batches, and flows have a time limit.</p></article>
+          <article><h3><span>Q.07</span>How is this different from Madge or dependency-cruiser?</h3><p>Those are command-line tools that output a module graph as an image or report. CodeGlass is interactive and lives in your editor: from a map of the whole codebase down to single functions and their step-by-step call flows, with every box opening the code.</p></article>
+          <article><h3><span>Q.08</span>Does CodeGlass send my code anywhere?</h3><p>Only to the AI provider you choose, and only the functions in the flow you asked about. With Offline or Ollama, nothing leaves your computer.</p></article>
+          <article><h3><span>Q.09</span>Is it free?</h3><p>Yes, free and open source under the MIT license. If you use a paid AI API, that provider's normal pricing applies.</p></article>
         </div>
       </div>
     </section>
 
-    <!-- §07 ---------------------------------------------------------------->
+    <!-- §08 ---------------------------------------------------------------->
     <section class="chapter" id="install" data-ch="install" aria-labelledby="h-install">
-      <div class="ch-head"><span class="ch-no">§07</span><h2 id="h-install">Install. <em>Then open the map.</em></h2></div>
+      <div class="ch-head"><span class="ch-no">§08</span><h2 id="h-install">Install. <em>Then open the map.</em></h2></div>
       <div class="ch-body">
         <div class="cols">
 <pre class="term"><span class="c"># 1  install</span>
