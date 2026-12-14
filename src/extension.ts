@@ -1,14 +1,15 @@
 import * as vscode from 'vscode';
 import type { FlowGraph, Loc } from './shared/types';
-import { explainFeature, flowFromPosition, UserError, type Session } from './host/flow';
+import { explainFeature, explainGraph, flowFromPosition, UserError, type Session } from './host/flow';
 import { FlowPanel } from './host/flowPanel';
 import { CodebaseIndex } from './host/codebaseIndex';
 import { Navigator } from './host/explore';
 import { FlowHistory, revealLoc } from './host/history';
 import { languageServerTimeouts, SLOW_SERVER_NOTE } from './host/languageServer';
-import { chooseProvider, providerLabel, resolveLlm, setApiKey } from './host/llm';
+import { chooseProvider, currentProvider, providerLabel, resolveLlm, setApiKey } from './host/llm';
 import { AgentServer } from './host/agentServer';
 import { answerAboutView } from './host/ask';
+import { ChatView } from './host/chatView';
 import { AGENT_INSTRUCTIONS, agentTools } from './host/agentTools';
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -21,6 +22,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const navigator = new Navigator(index);
   const showMap = (target: string) => openMap(context, navigator, target);
   FlowPanel.onDrill = showMap;
+  FlowPanel.onDescribe = (graph, panel) => void describeShown(context, navigator, graph, panel);
   FlowPanel.onAsk = (m, graph, panel) => void askAboutView(context, m.id, m.question, m.history, graph, panel);
 
   // MCP server for AI agents (Claude Code, Cursor, Codex…). Its own Navigator, so an agent's
@@ -35,6 +37,18 @@ export function activate(context: vscode.ExtensionContext): void {
       await history.add(question, graph);
     },
   });
+  // Sidebar chat: ask anything about the codebase, with the provider status on top.
+  const chat = new ChatView(context, { index, navigator: agentNavigator }, async (graph, question) => {
+    FlowPanel.show(context.extensionUri).post({ type: 'graph', graph });
+    await history.add(question, graph);
+  });
+  context.subscriptions.push(
+    chat,
+    vscode.window.registerWebviewViewProvider(ChatView.id, chat, { webviewOptions: { retainContextWhenHidden: true } }),
+    vscode.commands.registerCommand('codeglass.clearChat', () => chat.clear()),
+    vscode.commands.registerCommand('codeglass.openChat', () => vscode.commands.executeCommand(`${ChatView.id}.focus`)),
+  );
+
   const agent = new AgentServer(context, String(context.extension.packageJSON.version ?? ''), AGENT_INSTRUCTIONS, () => tools);
   void agent.restore();
 
@@ -71,6 +85,7 @@ export function activate(context: vscode.ExtensionContext): void {
       const pick = await vscode.window.showQuickPick(
         [
           { label: '$(map) Codebase map', detail: 'Overview of the whole codebase; click into any part to go deeper', command: 'codeglass.overview' },
+          { label: '$(comment-discussion) Ask about this codebase (chat)…', detail: 'Ask anything; answers link to the exact lines', command: 'codeglass.openChat' },
           { label: '$(question) Explain a feature…', detail: 'e.g. "How does login work?"', command: 'codeglass.explainFeature' },
           { label: '$(type-hierarchy) Flow from the function at the cursor', detail: 'Everything the current function calls, step by step', command: 'codeglass.flowFromHere' },
           { label: '$(settings-gear) Choose AI provider…', detail: `Now: ${providerLabel()}`, command: 'codeglass.chooseProvider' },
@@ -103,7 +118,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       const { document, selection } = editor;
       const word = document.getText(document.getWordRangeAtPosition(selection.active)) || 'selection';
-      await run(context, history, `Flow from ${word}`, (s) => flowFromPosition(document.uri, selection.active, { ...s, index }));
+      await run(context, history, `Flow from ${word}`, (s) => flowFromPosition(document.uri, selection.active, { ...s, index }), autoDescribe());
     }),
 
     vscode.commands.registerCommand('codeglass.chooseProvider', async () => {
@@ -169,10 +184,12 @@ async function run(
   history: FlowHistory,
   question: string,
   build: (s: Session) => Promise<FlowGraph>,
+  useAi = true,
 ): Promise<void> {
   // Resolve the model before showing progress: the first run asks the user to pick one.
-  const resolved = await resolveLlm(context);
-  if (resolved.cancelled) return;
+  // Without AI (descriptions on request), show the offline view with a "Describe" button.
+  const resolved = useAi ? await resolveLlm(context) : {};
+  if ('cancelled' in resolved && resolved.cancelled) return;
 
   const panel = FlowPanel.show(context.extensionUri);
   await vscode.window.withProgress(
@@ -189,8 +206,9 @@ async function run(
       };
       const timeoutsBefore = languageServerTimeouts();
       try {
-        const graph = withSlowServerNote(await build(session), timeoutsBefore);
+        let graph = withSlowServerNote(await build(session), timeoutsBefore);
         if (token.isCancellationRequested) return;
+        if (!useAi) graph = { ...graph, describeWith: describeLabel() };
         panel.post({ type: 'graph', graph });
         await history.add(question, graph);
       } catch (err) {
@@ -233,8 +251,10 @@ async function askAboutView(
 /** Open one level of the codebase map: structure right away, AI descriptions when they arrive. */
 let mapNavigation: vscode.CancellationTokenSource | undefined;
 async function openMap(context: vscode.ExtensionContext, navigator: Navigator, target: string): Promise<void> {
-  const resolved = await resolveLlm(context);
-  if (resolved.cancelled) return;
+  // Descriptions on request (the default): no AI and no provider prompt just to look at the map.
+  const auto = autoDescribe();
+  const resolved = auto ? await resolveLlm(context) : {};
+  if ('cancelled' in resolved && resolved.cancelled) return;
   mapNavigation?.cancel();
   const cts = (mapNavigation = new vscode.CancellationTokenSource());
   const panel = FlowPanel.show(context.extensionUri);
@@ -254,8 +274,9 @@ async function openMap(context: vscode.ExtensionContext, navigator: Navigator, t
     let graph = withSlowServerNote(await navigator.view(target, session), timeoutsBefore);
     clearTimeout(slow);
     if (cts.token.isCancellationRequested) return;
-    if (resolved.note) graph = { ...graph, notes: [...(graph.notes ?? []), resolved.note] };
-    graph = navigator.enrichInBackground(graph, resolved.llm, (updated) => panel.post({ type: 'graph', graph: updated }));
+    if ('note' in resolved && resolved.note) graph = { ...graph, notes: [...(graph.notes ?? []), resolved.note] };
+    if (auto) graph = navigator.enrichInBackground(graph, 'llm' in resolved ? resolved.llm : undefined, (updated) => panel.post({ type: 'graph', graph: updated }));
+    else if (!graph.explainedBy || graph.explainedBy === 'Offline') graph = { ...graph, describeWith: describeLabel() };
     panel.post({ type: 'graph', graph });
   } catch (err) {
     clearTimeout(slow);
@@ -263,6 +284,37 @@ async function openMap(context: vscode.ExtensionContext, navigator: Navigator, t
     console.error('[CodeGlass]', err);
     panel.post({ type: 'error', message: err instanceof Error ? err.message : String(err) });
   }
+}
+
+const autoDescribe = () => vscode.workspace.getConfiguration('codeglass').get<string>('aiDescriptions', 'onRequest') === 'auto';
+
+/** Label for the "Describe with …" button; undefined (no button) when the user chose Offline. */
+function describeLabel(): string | undefined {
+  const p = currentProvider();
+  if (p === 'offline') return undefined;
+  return p === 'auto' ? 'AI' : providerLabel();
+}
+
+/** The "Describe with AI" button: explain the view on screen now. */
+async function describeShown(context: vscode.ExtensionContext, navigator: Navigator, graph: FlowGraph, panel: FlowPanel): Promise<void> {
+  const resolved = await resolveLlm(context);
+  if (resolved.cancelled) return;
+  const llm = resolved.llm;
+  if (!llm) {
+    panel.post({ type: 'graph', graph: { ...graph, describeWith: undefined, notes: [...(graph.notes ?? []), resolved.note ?? 'No AI provider is set up, so this stays the offline view.'] } });
+    return;
+  }
+  const done = (g: FlowGraph) => panel.post({ type: 'graph', graph: { ...g, describeWith: undefined } });
+  // Map levels and flows opened from the map: the navigator describes them (and caches the result).
+  if (graph.viewId && navigator.current === graph.viewId) {
+    done(navigator.enrichInBackground({ ...graph, explainedBy: undefined }, llm, done));
+    return;
+  }
+  // A flow from a command: narrate it.
+  done({ ...graph, pending: `${llm.label} is explaining this flow…` });
+  const s: Session = { llm, token: new vscode.CancellationTokenSource().token, notes: [], report: () => {} };
+  const explained = await explainGraph(graph, `What happens when ${graph.title} runs?`, s, { offlineFallback: false }).catch(() => undefined);
+  done(explained ? { ...explained, viewId: graph.viewId, crumbs: graph.crumbs, pending: undefined } : { ...graph, pending: undefined, notes: [...(graph.notes ?? []), ...s.notes] });
 }
 
 /** If a language-server request timed out while building this graph, say that calls may be missing. */

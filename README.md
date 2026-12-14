@@ -34,6 +34,14 @@ Ask a question in plain English ("How does authentication work?") or right-click
 
 ![A NestJS registration flow: interceptor, validation pipe, controller, service, event listener and queue worker, explained by Claude](media/screenshots/register.png)
 
+### Chat with your codebase
+
+The **Chat** view in the CodeGlass sidebar answers anything about the project: *"How does registration work?"*, *"What does this project do?"*, *"Explain the file I have open"*. Its top line shows which AI is connected (e.g. **● Claude Code CLI · ready**) with a link to change it.
+
+For each question, CodeGlass first gathers context from its own graph: the project map, the functions and routes that match, the call flows from the two best matches with their code, and the file you have open. Then your AI answers once. Every function and `file:line` in the answer is a checked link to the real code, **Show flow** opens the diagram it was based on, and each answer says what CodeGlass looked at.
+
+<img src="media/screenshots/chat.png" width="420" alt="The CodeGlass chat in the sidebar: Claude Code CLI ready, a question about registration answered with links to the code and a Show flow button">
+
 ### Ask about what you're looking at
 
 Every view has an **Ask** box. Looking at a file, a flow or a folder, type a question like *"Where does the Sign Up link go?"* or *"What happens if the password is wrong?"*. Your AI provider answers using that view's code, and every function and `file:line` in the answer is a link to the real code: CodeGlass checks each one against your files before it becomes clickable. Follow-up questions keep the conversation going while you stay on the same view.
@@ -210,6 +218,14 @@ TypeScript, JavaScript, Python, Java, Kotlin, C#, Go, Rust, PHP, Ruby, C and C++
 
 Call Hierarchy shows one function's callers or callees as a tree. CodeGlass turns a whole feature into a numbered flow diagram with explanations, and adds what Call Hierarchy can't see: NestJS guards and pipelines, events, queues and interface implementations. It also maps the whole codebase, not just one function.
 
+### Can I chat with my codebase in VS Code?
+
+Yes. Open the **Chat** view in the CodeGlass sidebar (or run **CodeGlass: Ask About This Codebase**) and ask anything. CodeGlass gathers the relevant code with its map and call graph (matching functions and routes, their call flows, the file you have open), then your chosen AI answers with links to the exact lines. The top of the view shows which AI is connected.
+
+### Does CodeGlass use AI automatically?
+
+No. Opening the map or a flow shows the instant offline view; the AI only runs when you click **Describe with AI**, ask in the chat or the Ask box, or use **Explain a Feature**. To have every view described automatically, set `codeglass.aiDescriptions` to `auto`.
+
 ### Can I ask questions about the code I'm looking at?
 
 Yes. Every CodeGlass view (a file, a flow or a folder in the map) has an **Ask** box. Your chosen AI provider answers with that view's code as context, and the functions and `file:line` references in the answer are links to the real code. It needs an AI provider; in Offline mode the box offers to pick one.
@@ -252,6 +268,7 @@ CLI tools run in a temporary folder, not your project, with their tools disabled
 | Setting | Default | |
 | --- | --- | --- |
 | `codeglass.provider` | `auto` | Which AI to use. `auto` asks on first use. |
+| `codeglass.aiDescriptions` | `onRequest` | `onRequest`: the map and flows show the instant offline view with a **Describe with AI** button. `auto`: the AI describes everything you open |
 | `codeglass.model` | `""` | Model for the provider, e.g. `sonnet` (Claude Code), `claude-opus-5-5` (Anthropic API), `llama3.1` (Ollama) |
 | `codeglass.cliPath` | `""` | Full path to the CLI if it isn't found automatically |
 | `codeglass.customCommand` | `[]` | e.g. `["llm", "-m", "gpt-4o"]`. The prompt goes on stdin, or replaces `{prompt}` |

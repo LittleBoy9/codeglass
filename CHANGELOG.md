@@ -2,6 +2,14 @@
 
 All notable changes to CodeGlass are listed here.
 
+## 0.9.0 (2026-12-14)
+
+Chat with your codebase, and AI only when you ask.
+
+- **Chat view in the sidebar.** Ask anything about the project. CodeGlass gathers context from its own graph first (the project map, matching functions and routes, the call flows from the two best matches with their code, and the open file), then your AI answers once, with checked links to the exact lines, a **Show flow** button, and a note of what it looked at.
+- **See which AI is connected.** The top of the chat shows the provider and whether it's ready (or not found, or Offline), with a link to change it.
+- **AI only when you ask.** Opening the map or **Show Flow From Here** no longer calls the AI: you get the instant offline view and a **✨ Describe with …** button. Opening the map no longer asks you to pick a provider. Set `codeglass.aiDescriptions` to `auto` for the old behaviour.
+
 ## 0.8.0 (2026-12-14)
 
 Ask about what you're looking at.

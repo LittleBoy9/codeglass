@@ -48,6 +48,11 @@ Unit tests don't cover the language-server parts. For those, run the extension i
 - VS Code 1.95 reports workspace symbol names with a `()` suffix (`loginHandler()`); `symbolName()` strips it.
 - To check the webview visually, load `dist/webview.js` + `media/webview.css` in an HTML page that stubs `acquireVsCodeApi()` and posts a `graph` message, then screenshot with headless Chrome (`--headless=new --screenshot`). README screenshots in `media/screenshots/` are made this way from real graphs of `sample-nest/`.
 
+## Chat and AI on request
+
+- Sidebar **Chat** (`host/chatView.ts` WebviewViewProvider + `src/webview/chat.ts` → `dist/chat.js`, `media/chat.css`). `host/chat.ts → answerChat` gathers context without AI (root map via `renderOverview`, `rankEntryPoints`, flows from the 2 best candidates ≥ score 3 with numbered code, the active editor file), then makes one model call; links via `parseAnswer`. The status line comes from `providerStatus()` (never prompts).
+- `codeglass.aiDescriptions` = `onRequest` (default): `openMap` and Show Flow From Here don't resolve a provider; graphs carry `describeWith` and the webview shows a **Describe with …** button → `FlowPanel.onDescribe` → `describeShown`. Don't add automatic AI calls elsewhere.
+
 ## Ask about this view
 
 - The webview's Ask box posts `{type:'ask'}`; `FlowPanel.onAsk` → `askAboutView` (extension.ts) → `host/ask.ts` builds the prompt from the graph on screen (`FlowPanel.graph`): boxes by alias, arrows, and line-numbered code (the file + files it calls for a file view, function bodies for a flow).

@@ -11,6 +11,8 @@ export class FlowPanel {
   private static current: FlowPanel | undefined;
   /** Set by the extension: open a deeper level of the codebase map. */
   static onDrill: ((target: string) => void) | undefined;
+  /** Set by the extension: describe the graph being shown with the AI (on request). */
+  static onDescribe: ((graph: FlowGraph, panel: FlowPanel) => void) | undefined;
   /** Set by the extension: answer a question about the graph being shown. */
   static onAsk: ((question: Extract<WebviewToHost, { type: 'ask' }>, graph: FlowGraph, panel: FlowPanel) => void) | undefined;
 
@@ -68,6 +70,8 @@ export class FlowPanel {
       FlowPanel.onDrill?.(m.target);
     } else if (m.type === 'ask') {
       if (this.graph && typeof m.question === 'string' && m.question.trim()) FlowPanel.onAsk?.(m, this.graph, this);
+    } else if (m.type === 'describe') {
+      if (this.graph) FlowPanel.onDescribe?.(this.graph, this);
     } else if (m.type === 'command') {
       // Only commands the webview is allowed to trigger.
       if (m.command === 'codeglass.chooseProvider') await vscode.commands.executeCommand(m.command);

@@ -1,10 +1,12 @@
 **
 !dist/extension.js
 !dist/webview.js
+!dist/chat.js
 !dist/anthropic-sdk.js
 !media/icon.png
 !media/codeglass.svg
 !media/webview.css
+!media/chat.css
 !package.json
 !README.md
 !CHANGELOG.md

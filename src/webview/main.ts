@@ -106,7 +106,9 @@ function renderGraph(g: FlowGraph) {
     { class: 'badges' },
     g.pending
       ? h('span', { class: 'badge pending', text: g.pending })
-      : h('span', {
+      : g.describeWith
+        ? describeButton(g.describeWith)
+        : h('span', {
           class: 'badge',
           text:
             g.explainedBy === 'Offline' || (isMap(g) && !g.explainedBy)
@@ -199,6 +201,16 @@ function renderGraph(g: FlowGraph) {
   app.replaceChildren(header, h('main', {}, canvasWrap, renderSidebar(g, byId)));
   if (keepView) applyView();
   else requestAnimationFrame(() => fit());
+}
+
+function describeButton(label: string): HTMLElement {
+  const b = h('button', { class: 'describe', text: `✨ Describe with ${label}`, title: 'Ask the AI to explain this view. It only runs when you click.' });
+  b.addEventListener('click', () => {
+    b.disabled = true;
+    b.textContent = `${label} is describing this view…`;
+    vscode.postMessage({ type: 'describe' });
+  });
+  return b;
 }
 
 // ---------------------------------------------------------------------------

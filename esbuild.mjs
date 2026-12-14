@@ -47,6 +47,14 @@ const configs = [
     format: 'iife',
     target: 'es2022',
   },
+  {
+    // Sidebar chat (browser)
+    entryPoints: ['src/webview/chat.ts'],
+    outfile: 'dist/chat.js',
+    platform: 'browser',
+    format: 'iife',
+    target: 'es2022',
+  },
 ];
 
 const contexts = await Promise.all(

@@ -54,6 +54,26 @@ export function providerLabel(): string {
   return model && p !== 'auto' && p !== 'offline' ? `${names[p]} (${model})` : names[p];
 }
 
+/** What the sidebar shows about the AI, without prompting or starting anything. */
+export interface ProviderStatus {
+  label: string;
+  state: 'ready' | 'offline' | 'unset' | 'missing';
+  detail?: string;
+}
+
+export function providerStatus(): ProviderStatus {
+  const p = currentProvider();
+  const label = providerLabel();
+  if (p === 'auto') return { label: 'No AI chosen yet', state: 'unset', detail: 'You pick one the first time CodeGlass needs it.' };
+  if (p === 'offline') return { label, state: 'offline', detail: 'Nothing leaves your machine. Choose a provider to chat.' };
+  if (p === 'claude-code' || p === 'codex' || p === 'opencode' || p === 'gemini') {
+    const spec = CLI_SPECS[p];
+    const exe = findExecutable(spec.bin, config().get<string>('cliPath', '').trim() || undefined);
+    return exe ? { label, state: 'ready', detail: exe } : { label, state: 'missing', detail: `"${spec.bin}" was not found. Install it or set codeglass.cliPath.` };
+  }
+  return { label, state: 'ready' };
+}
+
 export interface Resolved {
   llm?: Llm;
   /** Why no model is available, when one was configured. */

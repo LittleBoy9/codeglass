@@ -1,0 +1,87 @@
+/* CodeGlass sidebar chat. VS Code theme variables only, so it follows every theme. */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; padding: 0; }
+body {
+  color: var(--vscode-foreground);
+  background: var(--vscode-sideBar-background, transparent);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size, 13px);
+}
+#app { height: 100%; display: flex; flex-direction: column; padding: 8px 12px 10px; gap: 8px; }
+
+/* Provider status */
+.status {
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 4px;
+  background: var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.08));
+  border: 1px solid var(--vscode-widget-border, transparent);
+}
+.status .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--vscode-descriptionForeground); }
+.status .dot.ready { background: var(--vscode-testing-iconPassed, #3fb950); }
+.status .dot.missing { background: var(--vscode-errorForeground, #f14c4c); }
+.status .dot.offline, .status .dot.unset { background: var(--vscode-descriptionForeground); }
+.status .label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status .state { color: var(--vscode-descriptionForeground); white-space: nowrap; }
+.status .link { margin-left: auto; }
+
+button.link {
+  border: none; background: none; padding: 0; font: inherit; cursor: pointer;
+  color: var(--vscode-textLink-foreground);
+}
+button.link:hover { text-decoration: underline; }
+
+/* Conversation */
+.messages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding-right: 2px; }
+.empty p { color: var(--vscode-descriptionForeground); line-height: 1.5; margin: 4px 0 10px; }
+.examples { display: flex; flex-direction: column; gap: 6px; }
+.example {
+  text-align: left; border-radius: 4px; padding: 6px 8px; cursor: pointer; font: inherit;
+  color: var(--vscode-foreground); background: transparent; border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, rgba(128, 128, 128, 0.35)));
+}
+.example:hover { background: var(--vscode-list-hoverBackground); }
+
+.turn .q {
+  font-weight: 600; padding: 6px 8px; border-radius: 4px; white-space: pre-wrap; word-break: break-word;
+  background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent);
+}
+.turn .a { margin-top: 6px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+.turn .a.pending { display: flex; align-items: center; gap: 8px; color: var(--vscode-descriptionForeground); }
+.turn .a.error { color: var(--vscode-editorWarning-foreground, #cca700); }
+.turn .meta { margin-top: 4px; font-size: 0.85em; color: var(--vscode-descriptionForeground); }
+.turn .actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.turn code, .turn .ref.code {
+  font-family: var(--vscode-editor-font-family); font-size: 0.92em; padding: 0 3px; border-radius: 3px;
+  background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.15));
+}
+.ref {
+  border: none; background: none; padding: 0; font: inherit; cursor: pointer; text-align: left;
+  color: var(--vscode-textLink-foreground); text-decoration: underline; text-underline-offset: 2px; word-break: break-all;
+}
+.ref.code { text-decoration: none; }
+.ref:hover { color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground)); }
+
+.button, .send {
+  border: none; border-radius: 3px; padding: 4px 10px; cursor: pointer; font: inherit;
+  background: var(--vscode-button-background); color: var(--vscode-button-foreground);
+}
+.button:hover, .send:hover { background: var(--vscode-button-hoverBackground); }
+.button.secondary { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+.button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
+
+/* Composer */
+.composer { display: flex; gap: 6px; align-items: flex-end; }
+.input {
+  flex: 1; min-width: 0; resize: none; padding: 6px 8px; font: inherit; line-height: 1.4; border-radius: 3px; max-height: 160px;
+  background: var(--vscode-input-background); color: var(--vscode-input-foreground);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, rgba(128, 128, 128, 0.35)));
+}
+.input:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.input::placeholder { color: var(--vscode-input-placeholderForeground, var(--vscode-descriptionForeground)); }
+.hint { font-size: 0.82em; color: var(--vscode-descriptionForeground); }
+
+.spinner {
+  width: 12px; height: 12px; border-radius: 50%; flex: none;
+  border: 2px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35)); border-top-color: var(--vscode-focusBorder);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }

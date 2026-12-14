@@ -59,7 +59,7 @@ function resolvePath(p: unknown): string {
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : undefined);
 
-function describeCandidate(c: Candidate): string {
+export function describeCandidate(c: Candidate): string {
   const s = c.symbol;
   const where = `${rel(s.location.uri.fsPath)}:${s.location.range.start.line + 1}`;
   const name = `${s.containerName ? `${s.containerName}.` : ''}${symbolName(s)}`;

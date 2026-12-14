@@ -2,7 +2,7 @@
   "name": "codeglass",
   "displayName": "CodeGlass: Codebase Map, Call Graph & Code Flow Diagrams",
   "description": "See how any codebase works: an interactive codebase map, call graphs and step-by-step code flow diagrams, every box linked to code. TypeScript, JavaScript, Python, Java, C#, Go, Rust, PHP and more. NestJS-aware. Works with Claude, Copilot, Ollama or offline.",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "publisher": "littleboy",
   "license": "MIT",
   "preview": true,
@@ -165,6 +165,18 @@
         "title": "Connect an AI Agent (MCP)…",
         "category": "CodeGlass",
         "icon": "$(plug)"
+      },
+      {
+        "command": "codeglass.clearChat",
+        "title": "Clear Chat",
+        "category": "CodeGlass",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "codeglass.openChat",
+        "title": "Ask About This Codebase (Chat)",
+        "category": "CodeGlass",
+        "icon": "$(comment-discussion)"
       }
     ],
     "menus": {
@@ -202,6 +214,16 @@
           "command": "codeglass.clearHistory",
           "when": "view == codeglass.flows",
           "group": "navigation@3"
+        },
+        {
+          "command": "codeglass.clearChat",
+          "when": "view == codeglass.chat",
+          "group": "navigation@0"
+        },
+        {
+          "command": "codeglass.chooseProvider",
+          "when": "view == codeglass.chat",
+          "group": "navigation@1"
         }
       ],
       "view/item/context": [
@@ -226,6 +248,10 @@
         },
         {
           "command": "codeglass.menu",
+          "when": "false"
+        },
+        {
+          "command": "codeglass.clearChat",
           "when": "false"
         }
       ],
@@ -275,6 +301,19 @@
           "type": "string",
           "default": "",
           "markdownDescription": "Model for the chosen provider, e.g. `sonnet` for Claude Code, `claude-opus-5-5` for the Anthropic API, `llama3.1` for Ollama. Empty uses the provider's default."
+        },
+        "codeglass.aiDescriptions": {
+          "type": "string",
+          "default": "onRequest",
+          "enum": [
+            "onRequest",
+            "auto"
+          ],
+          "enumDescriptions": [
+            "Show the instant offline view; the AI describes a map level or flow only when you click \"Describe with AI\".",
+            "Ask the AI to describe every map level and flow you open, in the background."
+          ],
+          "markdownDescription": "When the AI describes what you open in the codebase map or **Show Flow From Here**. **Explain a Feature** and the chat always use the AI, since you asked a question."
         },
         "codeglass.cliPath": {
           "type": "string",
@@ -348,6 +387,13 @@
     "views": {
       "codeglass": [
         {
+          "type": "webview",
+          "id": "codeglass.chat",
+          "name": "Chat",
+          "icon": "media/codeglass.svg",
+          "contextualTitle": "CodeGlass"
+        },
+        {
           "id": "codeglass.flows",
           "name": "Flows",
           "icon": "media/codeglass.svg",
@@ -358,7 +404,7 @@
     "viewsWelcome": [
       {
         "view": "codeglass.flows",
-        "contents": "See how your codebase fits together, then click into any part to go deeper: folders → files → functions → step-by-step flows.\n[Show Codebase Map](command:codeglass.overview)\nOr ask about one feature, like \"How does login work?\"\n[Explain a Feature Flow](command:codeglass.explainFeature)\nYou can also right-click a function in a TS/JS file and choose **Show Flow From Here**.\nCodeGlass can describe code with Claude Code, Copilot, Codex, Ollama, an API, or fully offline.\n[Choose AI Provider](command:codeglass.chooseProvider)"
+        "contents": "Flows you open appear here: expand one to see its steps.\n[Show Codebase Map](command:codeglass.overview)\n[Explain a Feature Flow](command:codeglass.explainFeature)\nOr right-click any function in your code and choose **Show Flow From Here**. Ask anything about the codebase in **Chat** above."
       }
     ]
   },

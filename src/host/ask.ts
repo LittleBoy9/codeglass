@@ -20,7 +20,7 @@ export interface AskTurn {
 const roots = () => (vscode.workspace.workspaceFolders ?? []).filter((f) => f.uri.scheme === 'file').map((f) => f.uri.fsPath);
 
 /** "src/a.ts" (or "<folder>/src/a.ts" in the map) + 1-based line → a Loc, if that file and line exist. */
-function fileResolver(): (p: string, line: number, endLine?: number) => Loc | undefined {
+export function fileResolver(): (p: string, line: number, endLine?: number) => Loc | undefined {
   const lineCounts = new Map<string, number>();
   return (p, line, endLine) => {
     const r = roots();
@@ -49,7 +49,7 @@ function fileResolver(): (p: string, line: number, endLine?: number) => Loc | un
 }
 
 /** Code with 1-based line numbers, so the model can cite exact lines. */
-const numbered = (text: string, firstLine: number) =>
+export const numbered = (text: string, firstLine: number) =>
   text
     .split('\n')
     .map((l, i) => `${firstLine + i}| ${l}`)

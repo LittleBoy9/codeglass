@@ -77,6 +77,8 @@ export interface FlowGraph {
   viewId?: string;
   /** Shown while a model is still working on this view. */
   pending?: string;
+  /** Offer a "Describe with …" button: the AI explains this view only when asked. Holds the provider label. */
+  describeWith?: string;
 }
 
 /** One piece of an AI answer about a view (built and validated by the host: see shared/answer.ts). */
@@ -97,7 +99,32 @@ export interface Answer {
   by?: string;
   /** Offer this command as a button, e.g. to choose an AI provider. */
   action?: { label: string; command: 'codeglass.chooseProvider' };
+  /** Chat: a flow the answer was based on, to open with "Show flow". */
+  flowId?: number;
+  /** Chat: what CodeGlass looked at to answer, e.g. "project map", "open file: src/a.ts". */
+  used?: string[];
 }
+
+/** What the sidebar shows about the AI provider. */
+export interface ProviderState {
+  label: string;
+  state: 'ready' | 'offline' | 'unset' | 'missing';
+  detail?: string;
+}
+
+/** Extension → chat view (sidebar). */
+export type HostToChat =
+  | { type: 'status'; status: ProviderState }
+  | { type: 'answer'; answer: Answer }
+  | { type: 'clear' };
+
+/** Chat view (sidebar) → extension. */
+export type ChatToHost =
+  | { type: 'ready' }
+  | { type: 'ask'; id: number; question: string }
+  | { type: 'reveal'; loc: Loc }
+  | { type: 'showFlow'; flowId: number }
+  | { type: 'command'; command: 'codeglass.chooseProvider' | 'codeglass.overview' | 'codeglass.connectAgent' };
 
 export type HostToWebview =
   | { type: 'loading'; message: string }
@@ -111,4 +138,6 @@ export type WebviewToHost =
   | { type: 'drill'; target: string }
   /** A question about the graph currently shown; `history` holds earlier Q&A about the same view. */
   | { type: 'ask'; id: number; question: string; history: { question: string; answer: string }[] }
-  | { type: 'command'; command: 'codeglass.chooseProvider' };
+  | { type: 'command'; command: 'codeglass.chooseProvider' }
+  /** The "Describe with AI" button. */
+  | { type: 'describe' };
