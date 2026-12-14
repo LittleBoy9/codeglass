@@ -43,10 +43,12 @@ function variants(word: string): string[] {
   if (w.length > 4 && w.endsWith('ed')) {
     out.add(w.slice(0, -1)); // shared → share
     out.add(w.slice(0, -2)); // uploaded → upload
+    if (w.length > 5 && w[w.length - 3] === w[w.length - 4]) out.add(w.slice(0, -3)); // cancelled → cancel
   }
   if (w.length > 5 && w.endsWith('ing')) {
     out.add(w.slice(0, -3)); // loading → load
     out.add(w.slice(0, -3) + 'e'); // saving → save
+    if (w[w.length - 4] === w[w.length - 5]) out.add(w.slice(0, -4)); // running → run
   }
   // "authentication" also finds "authenticate", "validation" finds "validate".
   if (w.length > 7) out.add(w.slice(0, 6));
@@ -82,11 +84,27 @@ export function scoreTerms(t: SearchTerms, quality: (term: string) => number): n
   return score + rel * 0.4;
 }
 
-/** Match quality of a term against a symbol name and the text around it (container, path). */
+/** "processCreationForm" / "search_preprocessor" / "HTTPServer" → its lower-case words. */
+export function identWords(name: string): string[] {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+/**
+ * Match quality of a term against a symbol name and the text around it (container, path):
+ * the whole name (3), a whole word of it (2.5), the start of a word (2), anywhere in it (1.5),
+ * or only in the container or path (1).
+ */
 export function nameQuality(name: string, haystack: string): (term: string) => number {
   const n = name.toLowerCase();
+  const words = identWords(name);
   const h = haystack.toLowerCase();
-  return (term) => (n === term ? 3 : n.includes(term) ? 2 : h.includes(term) ? 1 : 0);
+  return (term) =>
+    n === term ? 3 : words.includes(term) ? 2.5 : words.some((w) => w.startsWith(term)) ? 2 : n.includes(term) ? 1.5 : h.includes(term) ? 1 : 0;
 }
 
 /** Match quality of a term against an HTTP route: path segments first, then the handler. */

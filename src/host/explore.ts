@@ -8,7 +8,8 @@ import { ask, BUSY_SERVER_MESSAGE, languageServerTimeouts } from './languageServ
 import { aliasNodes } from '../shared/narration';
 import { extractDocComment } from '../shared/offline';
 import type { FlowEdge, FlowGraph, FlowNode } from '../shared/types';
-import { prepareAt, toLoc } from './callGraph';
+import { isExternal, outgoingCalls, prepareAt, toLoc } from './callGraph';
+import { cleanSymbolName } from './langs';
 import type { CodebaseIndex } from './codebaseIndex';
 import { LlmError, parseJsonObject, type Llm } from './llm';
 import { buildLevel, fileUri } from './overview';
@@ -183,20 +184,29 @@ export class Navigator {
     const lines = doc.getText().split(/\r?\n/);
     const symbols = (await ask<vscode.DocumentSymbol[]>('vscode.executeDocumentSymbolProvider', uri)) ?? [];
 
-    // Top-level functions, class methods, and variables holding functions.
+    // Functions and methods at any depth inside namespaces, modules, classes, structs and
+    // Rust impl blocks; variables/properties holding functions (JS/TS arrows, Python lambdas).
     const picked: { sym: vscode.DocumentSymbol; label: string; kind: string }[] = [];
-    const holdsFn = (sym: vscode.DocumentSymbol) => /=>|function\b/.test(doc.getText(sym.range).slice(0, 300));
-    for (const sym of symbols) {
-      if (sym.kind === vscode.SymbolKind.Function) picked.push({ sym, label: sym.name, kind: 'function' });
-      else if ((sym.kind === vscode.SymbolKind.Variable || sym.kind === vscode.SymbolKind.Constant) && holdsFn(sym)) picked.push({ sym, label: sym.name, kind: 'function' });
-      else if (sym.kind === vscode.SymbolKind.Class) {
-        for (const m of sym.children) {
-          if (m.kind === vscode.SymbolKind.Method || m.kind === vscode.SymbolKind.Constructor || (m.kind === vscode.SymbolKind.Property && holdsFn(m))) {
-            picked.push({ sym: m, label: `${sym.name}.${m.name}`, kind: m.kind === vscode.SymbolKind.Constructor ? 'constructor' : 'method' });
-          }
-        }
+    const holdsFn = (sym: vscode.DocumentSymbol) => /=>|function\b|lambda\b/.test(doc.getText(sym.range).slice(0, 300));
+    const K = vscode.SymbolKind;
+    // Not interfaces: their members are signatures with no code to show.
+    const TYPES = new Set([K.Class, K.Struct, K.Object, K.Enum]);
+    const SCOPES = new Set([K.Namespace, K.Module, K.Package]);
+    // "impl Display for Order" / "impl<T> Repo<T>" → "Order" / "Repo<T>"
+    const typeName = (s: vscode.DocumentSymbol) => cleanSymbolName(s.name.replace(/^impl\b(<[^>]*>)?\s*/, '').replace(/^.*\s+for\s+/, ''));
+    const walk = (list: vscode.DocumentSymbol[], owner: string | undefined, depth: number) => {
+      for (const sym of list) {
+        if (picked.length > MAX_FILE_SYMBOLS * 2 || depth > 6) return;
+        const label = owner ? `${owner}.${cleanSymbolName(sym.name)}` : cleanSymbolName(sym.name);
+        if (sym.kind === K.Function || sym.kind === K.Method) picked.push({ sym, label, kind: owner ? 'method' : 'function' });
+        else if (sym.kind === K.Constructor) picked.push({ sym, label, kind: 'constructor' });
+        else if ((sym.kind === K.Variable || sym.kind === K.Constant) && !owner && holdsFn(sym)) picked.push({ sym, label, kind: 'function' });
+        else if (sym.kind === K.Property && owner && holdsFn(sym)) picked.push({ sym, label, kind: 'method' });
+        else if (TYPES.has(sym.kind) || /^impl\b/.test(sym.name)) walk(sym.children, typeName(sym), depth + 1);
+        else if (SCOPES.has(sym.kind)) walk(sym.children, owner, depth + 1);
       }
-    }
+    };
+    walk(symbols, undefined, 0);
     const truncated = picked.length > MAX_FILE_SYMBOLS;
     const chosen = picked.slice(0, MAX_FILE_SYMBOLS);
 
@@ -224,7 +234,7 @@ export class Navigator {
           const from = byLine.get(sym.selectionRange.start.line)!;
           const [item] = await prepareAt(uri, sym.selectionRange.start);
           if (!item) return;
-          const calls = (await ask<vscode.CallHierarchyOutgoingCall[]>('vscode.provideOutgoingCalls', item)) ?? [];
+          const calls = await outgoingCalls(item);
           for (const call of calls) {
             const site = new vscode.Location(uri, call.fromRanges[0] ?? item.selectionRange);
             if (call.to.uri.toString() === uri.toString()) {
@@ -235,7 +245,7 @@ export class Navigator {
                 if (e) e.weight = (e.weight ?? 1) + 1;
                 else edges.set(key, { from: from.id, to: to.id, callSites: [toLoc(uri, site.range)], weight: 1 });
               }
-            } else if (call.to.uri.scheme === 'file' && !call.to.uri.path.includes('/node_modules/') && vscode.workspace.getWorkspaceFolder(call.to.uri)) {
+            } else if (!isExternal(call.to.uri)) {
               const key = `${from.id}=>${call.to.uri.fsPath}`;
               const n = neighbours.get(key);
               if (n) n.weight++;

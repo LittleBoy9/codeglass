@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { aliasNodes, applyNarration, type Narration } from '../shared/narration';
 import { extractDocComment, offlineNarration } from '../shared/offline';
 import type { FlowGraph } from '../shared/types';
-import { buildCallGraph, fromLoc, prepareAt, type BuildOptions } from './callGraph';
+import { buildCallGraph, definitionOf, fromLoc, prepareAt, type BuildOptions } from './callGraph';
 import type { CodebaseIndex, RouteRef } from './codebaseIndex';
 import { allTerms, routeQuality, scoreTerms, searchTerms, verbBonus, type SearchTerms } from '../shared/keywords';
 import { findCandidates, symbolName, type Candidate } from './entryPoints';
@@ -230,12 +230,22 @@ function fallbackEntryPoints(candidates: Candidate[]): Candidate[] {
 async function prepareCandidate(c: Candidate): Promise<vscode.CallHierarchyItem[]> {
   const { uri, range } = c.symbol.location;
   const doc = await readSource(uri);
-  const idx = doc.get(range).indexOf(symbolName(c.symbol));
-  if (idx >= 0) {
-    const items = await prepareAt(uri, doc.positionAt(doc.offsetAt(range.start) + idx));
-    if (items.length) return items;
+  // The name where it's declared (followed by "(" / "<" / ":" / "="), not a mention in a doc comment above.
+  const text = doc.get(range);
+  const name = symbolName(c.symbol).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const decl = new RegExp(`\\b${name}\\s*[(<:=]`).exec(text);
+  const idx = decl ? decl.index : text.indexOf(symbolName(c.symbol));
+  let items = idx >= 0 ? await prepareAt(uri, doc.positionAt(doc.offsetAt(range.start) + idx)) : [];
+  if (!items.length) items = await prepareAt(uri, range.start);
+  // C/C++: a declaration in a header; start from the definition in the .c/.cpp file instead.
+  if (items[0] && /\.(h|hh|hpp|hxx)$/.test(items[0].uri.path)) {
+    const def = await definitionOf(items[0].uri, items[0].selectionRange.start);
+    if (def && def.uri.toString() !== items[0].uri.toString()) {
+      const atDef = await prepareAt(def.uri, def.range.start);
+      if (atDef.length) items = atDef;
+    }
   }
-  return prepareAt(uri, range.start);
+  return items;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 import { ask, askWithin } from './languageServer';
+import { cleanSymbolName, LIBRARY_PATH, RUNTIME_NOISE } from './langs';
+import { sourceCache } from './source';
 import { pruneRoots } from '../shared/graph';
 import type { FlowEdge, FlowGraph, FlowNode, Loc } from '../shared/types';
 
@@ -61,29 +63,20 @@ export function fromLoc(loc: Loc): { uri: vscode.Uri; range: vscode.Range } {
 const itemId = (item: vscode.CallHierarchyItem) =>
   `${item.uri.toString()}#${item.selectionRange.start.line}:${item.selectionRange.start.character}`;
 
-/** Standard-library and runtime typings: calls into these are noise (map, push, console.log…). */
+/** Standard-library and runtime typings: calls into these are noise (map, push, console.log, print…). */
 function isNoise(uri: vscode.Uri): boolean {
-  const p = uri.path;
-  return (
-    /\/typescript\/lib\/lib\.[^/]*\.d\.ts$/.test(p) ||
-    p.includes('/node_modules/@types/node/') ||
-    p.includes('/node_modules/@types/react/') ||
-    p.includes('/node_modules/@types/react-dom/')
-  );
+  return RUNTIME_NOISE.test(uri.path);
 }
 
-function isExternal(uri: vscode.Uri): boolean {
-  return (
-    uri.scheme !== 'file' ||
-    uri.path.includes('/node_modules/') ||
-    !vscode.workspace.getWorkspaceFolder(uri)
-  );
+/** Library code: outside the workspace, not a file (jdt://, decompiled metadata…), or a dependency folder. */
+export function isExternal(uri: vscode.Uri): boolean {
+  return uri.scheme !== 'file' || LIBRARY_PATH.test(uri.path) || !vscode.workspace.getWorkspaceFolder(uri);
 }
 
 function toNode(item: vscode.CallHierarchyItem): FlowNode {
   return {
     id: itemId(item),
-    name: item.name,
+    name: cleanSymbolName(item.name),
     detail: item.detail || undefined,
     kind: KIND_NAMES[item.kind] ?? 'symbol',
     file: vscode.workspace.asRelativePath(item.uri, false),
@@ -98,7 +91,95 @@ export async function prepareAt(uri: vscode.Uri, position: vscode.Position, time
   const items = timeoutMs
     ? await askWithin<vscode.CallHierarchyItem[]>(timeoutMs, 'vscode.prepareCallHierarchy', uri, position)
     : await ask<vscode.CallHierarchyItem[]>('vscode.prepareCallHierarchy', uri, position);
-  return items ?? [];
+  if (items?.length) return items;
+  // No call hierarchy from this language's extension (PHP with Intelephense, for one):
+  // build the item from the file's outline instead.
+  const own = await functionAt(uri, position, timeoutMs);
+  return own ? [own] : [];
+}
+
+const FUNCTION_KINDS = new Set([vscode.SymbolKind.Function, vscode.SymbolKind.Method, vscode.SymbolKind.Constructor]);
+
+/** The innermost function or method in the outline that contains a position, as a call hierarchy item. */
+async function functionAt(uri: vscode.Uri, position: vscode.Position, timeoutMs = 15_000): Promise<vscode.CallHierarchyItem | undefined> {
+  if (uri.scheme !== 'file') return undefined;
+  const outline = (await askWithin<vscode.DocumentSymbol[]>(timeoutMs, 'vscode.executeDocumentSymbolProvider', uri)) ?? [];
+  let best: vscode.DocumentSymbol | undefined;
+  const walk = (list: vscode.DocumentSymbol[]) => {
+    for (const d of list) {
+      if (!d.range.contains(position)) continue;
+      if (FUNCTION_KINDS.has(d.kind)) best = d;
+      walk(d.children);
+    }
+  };
+  walk(outline);
+  return best && new vscode.CallHierarchyItem(best.kind, best.name, best.detail, uri, best.range, best.selectionRange);
+}
+
+/** Where a symbol at a position is defined (first result). */
+export async function definitionOf(uri: vscode.Uri, position: vscode.Position, timeoutMs = 8_000): Promise<vscode.Location | undefined> {
+  const raw = (await askWithin<(vscode.Location | vscode.LocationLink)[]>(timeoutMs, 'vscode.executeDefinitionProvider', uri, position)) ?? [];
+  const first = raw[0];
+  if (!first) return undefined;
+  return 'targetUri' in first ? new vscode.Location(first.targetUri, first.targetSelectionRange ?? first.targetRange) : first;
+}
+
+/**
+ * Outgoing calls of a function. Uses the language server's call hierarchy; when that gives
+ * nothing (C# and PHP extensions don't provide outgoing calls), finds the call sites in the
+ * body ("name(") and follows each with Go to Definition.
+ */
+export async function outgoingCalls(item: vscode.CallHierarchyItem): Promise<vscode.CallHierarchyOutgoingCall[]> {
+  const calls = await ask<vscode.CallHierarchyOutgoingCall[]>('vscode.provideOutgoingCalls', item);
+  if (calls?.length) return calls;
+  return callsByDefinition(item);
+}
+
+const NOT_CALLS = new Set(['if', 'for', 'foreach', 'while', 'switch', 'catch', 'return', 'function', 'fn', 'func', 'def', 'sizeof', 'typeof', 'nameof', 'await', 'using', 'lock', 'fixed', 'match', 'elseif', 'isset', 'empty', 'unset', 'array', 'list', 'echo', 'print', 'when', 'with', 'yield', 'throw', 'new', 'super', 'this', 'base', 'self', 'parent', 'static']);
+const MAX_DEFINITION_CALLS = 30;
+const readCached = sourceCache();
+
+async function callsByDefinition(item: vscode.CallHierarchyItem): Promise<vscode.CallHierarchyOutgoingCall[]> {
+  if (item.uri.scheme !== 'file') return [];
+  let src;
+  try {
+    src = await readCached(item.uri);
+  } catch {
+    return [];
+  }
+  // Some servers (C#) give an item whose range is just the name: take the body from the outline.
+  let range = item.range;
+  if (range.isSingleLine || range.isEqual(item.selectionRange)) {
+    const own = await functionAt(item.uri, item.selectionRange.start);
+    if (own && own.range.contains(item.selectionRange)) range = own.range;
+  }
+  const start = src.offsetAt(range.start);
+  // Skip the signature: calls start after the selection range (the function's own name).
+  const bodyStart = Math.max(src.offsetAt(item.selectionRange.end), start);
+  const body = src.text.slice(bodyStart, src.offsetAt(range.end));
+  const sites: { name: string; offset: number }[] = [];
+  const seen = new Set<string>();
+  for (const m of body.matchAll(/([A-Za-z_$][\w$]*)\s*(?:<[^<>()]*>)?\s*\(/g)) {
+    const name = m[1];
+    if (NOT_CALLS.has(name) || seen.has(name)) continue;
+    seen.add(name);
+    sites.push({ name, offset: bodyStart + m.index! });
+    if (sites.length >= MAX_DEFINITION_CALLS) break;
+  }
+  const out: vscode.CallHierarchyOutgoingCall[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < sites.length) {
+      const site = sites[next++];
+      const pos = src.positionAt(site.offset);
+      const def = await definitionOf(item.uri, pos);
+      if (!def || (def.uri.toString() === item.uri.toString() && range.contains(def.range.start))) continue;
+      const [to] = await prepareAt(def.uri, def.range.start, 8_000);
+      if (to) out.push(new vscode.CallHierarchyOutgoingCall(to, [new vscode.Range(pos, pos.translate(0, site.name.length))]));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, sites.length) }, worker));
+  return out;
 }
 
 /**
@@ -136,7 +217,7 @@ export async function buildCallGraph(
       }
       const batch = frontier.slice(i, i + CONCURRENCY);
       const results = await Promise.all(
-        batch.map(async (item) => (await ask<vscode.CallHierarchyOutgoingCall[]>('vscode.provideOutgoingCalls', item)) ?? []),
+        batch.map((item) => outgoingCalls(item)),
       );
       if (token.isCancellationRequested) break;
 

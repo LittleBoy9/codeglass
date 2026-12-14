@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ask } from './languageServer';
 import { EXCLUDE_GLOB, indexFiles, indexOne, makeExcluder, Resolver, SOURCE_EXT, SOURCE_GLOB, type FileInfo } from './indexer';
+import { MANIFEST_GLOB, readManifest } from './langs';
 import { joinPath, parseConstants, PATH_REF_RE, type NestController, type NestHandler, type NestRoute } from './nest';
 
 export interface RouteRef {
@@ -305,17 +306,20 @@ export class CodebaseIndex implements vscode.Disposable {
 
 const isUnder = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
 
-/** Monorepo packages: name → directory, so `import "@acme/core"` points inside the workspace. */
+/**
+ * Named roots that imports point into: npm workspace packages (package.json "name"),
+ * Go modules (go.mod), Rust crates (Cargo.toml) and PHP PSR-4 prefixes (composer.json).
+ */
 async function findWorkspacePackages(): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  const uris = await vscode.workspace.findFiles('**/package.json', '**/node_modules/**', 2000);
+  const uris = await vscode.workspace.findFiles(MANIFEST_GLOB, EXCLUDE_GLOB, 5000);
   await Promise.all(
     uris.map(async (u) => {
       try {
-        const json = JSON.parse(await fs.promises.readFile(u.fsPath, 'utf8')) as { name?: string };
-        if (json.name) out.set(json.name, path.dirname(u.fsPath));
+        const text = await fs.promises.readFile(u.fsPath, 'utf8');
+        for (const [key, dir] of readManifest(u.fsPath, text, path.dirname(u.fsPath), path.join)) if (!out.has(key)) out.set(key, dir);
       } catch {
-        // not JSON
+        // unreadable
       }
     }),
   );

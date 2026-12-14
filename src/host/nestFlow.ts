@@ -4,9 +4,10 @@
 import * as vscode from 'vscode';
 import { ask, askWithin } from './languageServer';
 import type { FlowEdge, FlowGraph, FlowNode } from '../shared/types';
-import { buildCallGraph, prepareAt, toLoc, type BuildOptions, type ExtraLink, type LinkFinder } from './callGraph';
+import { buildCallGraph, isExternal, prepareAt, toLoc, type BuildOptions, type ExtraLink, type LinkFinder } from './callGraph';
 import type { CodebaseIndex, RouteRef } from './codebaseIndex';
 import { findEmits, handlerMatches } from './nest';
+import { isBodyless, langOf } from './langs';
 import { sourceCache } from './source';
 
 const MAX_IMPLEMENTATIONS = 3;
@@ -23,19 +24,19 @@ export function linkFinder(index?: CodebaseIndex): LinkFinder {
   const read = sourceCache();
   let lookups = 0;
   return async (item, token) => {
-    if (item.uri.scheme !== 'file' || item.uri.path.includes('/node_modules/')) return [];
+    if (isExternal(item.uri)) return [];
     const text = (await read(item.uri)).get(item.range);
     const links: ExtraLink[] = [];
 
     // A declaration without a body (interface or abstract method): follow to the implementations.
     // This is how DI by interface/token (`@Inject(USER_REPO) repo: UserRepository`) gets resolved.
-    if (!text.includes('{') && !text.includes('=>')) {
+    if (isBodyless(text, item.uri.fsPath)) {
       if (++lookups > MAX_IMPLEMENTATION_LOOKUPS) return links;
       const raw =
         (await askWithin<(vscode.Location | vscode.LocationLink)[]>(IMPLEMENTATION_TIMEOUT_MS, 'vscode.executeImplementationProvider', item.uri, item.selectionRange.start)) ?? [];
       const locs = raw
         .map((l) => ('targetUri' in l ? { uri: l.targetUri, range: l.targetSelectionRange ?? l.targetRange } : l))
-        .filter((l) => l.uri.scheme === 'file' && !l.uri.path.includes('/node_modules/') && !(l.uri.toString() === item.uri.toString() && l.range.start.line === item.selectionRange.start.line))
+        .filter((l) => !isExternal(l.uri) && !(l.uri.toString() === item.uri.toString() && l.range.start.line === item.selectionRange.start.line))
         .slice(0, MAX_IMPLEMENTATIONS);
       for (const l of locs) {
         if (token.isCancellationRequested) break;
@@ -45,8 +46,8 @@ export function linkFinder(index?: CodebaseIndex): LinkFinder {
       return links;
     }
 
-    // Events emitted, jobs queued, messages sent → their @OnEvent / @Process / @MessagePattern handlers.
-    if (!index) return links;
+    // Events emitted, jobs queued, messages sent → their @OnEvent / @Process / @MessagePattern handlers (NestJS, so JS/TS only).
+    if (!index || langOf(item.uri.fsPath) !== 'js') return links;
     const emits = findEmits(text);
     if (!emits.length) return links;
     const handlers = await index.handlers();

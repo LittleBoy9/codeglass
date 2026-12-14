@@ -1,8 +1,8 @@
 {
   "name": "codeglass",
   "displayName": "CodeGlass: Codebase Map, Call Graph & Code Flow Diagrams",
-  "description": "Understand any TypeScript or JavaScript codebase fast: an interactive codebase map, call graphs and step-by-step code flow diagrams, every box linked to code. NestJS-aware, monorepo-ready. AI explanations with Claude, Copilot, Ollama or fully offline.",
-  "version": "0.5.0",
+  "description": "See how any codebase works: an interactive codebase map, call graphs and step-by-step code flow diagrams, every box linked to code. TypeScript, JavaScript, Python, Java, C#, Go, Rust, PHP and more. NestJS-aware. Works with Claude, Copilot, Ollama or offline.",
+  "version": "0.6.0",
   "publisher": "littleboy",
   "license": "MIT",
   "preview": true,
@@ -33,37 +33,51 @@
     "codebase map",
     "code map",
     "code visualization",
-    "code visualizer",
     "call graph",
     "call hierarchy",
     "code flow",
     "flowchart",
-    "flow diagram",
     "architecture diagram",
     "dependency graph",
-    "import graph",
-    "diagram",
     "understand code",
     "explain code",
-    "code explanation",
     "onboarding",
     "code navigation",
-    "documentation",
     "typescript",
     "javascript",
-    "react",
+    "python",
+    "java",
+    "csharp",
+    "golang",
+    "rust",
+    "php",
     "nestjs",
-    "node",
+    "react",
     "monorepo",
     "ai",
     "claude",
     "copilot",
     "ollama",
-    "offline"
+    "offline",
+    "documentation"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "workspaceContains:**/{package.json,tsconfig.json,jsconfig.json}"
+    "workspaceContains:**/{package.json,tsconfig.json,jsconfig.json,pyproject.toml,setup.py,requirements.txt,Pipfile,pom.xml,build.gradle,build.gradle.kts,*.csproj,*.sln,go.mod,Cargo.toml,composer.json,Gemfile,CMakeLists.txt}",
+    "onLanguage:typescript",
+    "onLanguage:typescriptreact",
+    "onLanguage:javascript",
+    "onLanguage:javascriptreact",
+    "onLanguage:python",
+    "onLanguage:java",
+    "onLanguage:kotlin",
+    "onLanguage:csharp",
+    "onLanguage:go",
+    "onLanguage:rust",
+    "onLanguage:php",
+    "onLanguage:ruby",
+    "onLanguage:c",
+    "onLanguage:cpp"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -151,14 +165,14 @@
       "editor/context": [
         {
           "command": "codeglass.flowFromHere",
-          "when": "editorLangId =~ /^(typescript|javascript)(react)?$/",
+          "when": "editorLangId =~ /^(typescript|javascript)(react)?$|^(python|java|kotlin|csharp|go|rust|php|ruby|c|cpp)$/",
           "group": "navigation@100"
         }
       ],
       "editor/title": [
         {
           "command": "codeglass.overviewHere",
-          "when": "editorLangId =~ /^(typescript|javascript)(react)?$/",
+          "when": "editorLangId =~ /^(typescript|javascript)(react)?$|^(python|java|kotlin|csharp|go|rust|php|ruby|c|cpp)$/",
           "group": "navigation@100"
         }
       ],
@@ -212,7 +226,7 @@
       "explorer/context": [
         {
           "command": "codeglass.overviewHere",
-          "when": "explorerResourceIsFolder || resourceExtname =~ /^\\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/",
+          "when": "explorerResourceIsFolder || resourceExtname =~ /^\\.(ts|tsx|js|jsx|mts|cts|mjs|cjs|py|java|kt|cs|go|rs|php|rb|c|h|cc|cpp|cxx|hpp|hh|hxx)$/",
           "group": "navigation@90"
         }
       ]

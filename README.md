@@ -4,9 +4,9 @@
 
 # CodeGlass: Codebase Map, Call Graph & Code Flow Diagrams for VS Code
 
-**CodeGlass is a free VS Code extension that shows how a TypeScript or JavaScript codebase works.** It draws a map of the codebase that you can zoom into, from folders to files to functions. It also draws call graphs and step-by-step flow diagrams for questions like *"how does login work?"*, and every box links to the exact line of code. CodeGlass understands NestJS routes, guards, dependency injection, events and queues. It works on projects of any size, from a few files to monorepos with tens of thousands. It can explain the code using Claude, GitHub Copilot, Codex, Ollama or any other AI, or fully offline.
+**CodeGlass is a free VS Code extension that shows how a codebase works: TypeScript, JavaScript, Python, Java, C#, Go, Rust, PHP, Ruby, C/C++ and Kotlin.** It draws a map of the codebase that you can zoom into, from folders to files to functions. It also draws call graphs and step-by-step flow diagrams for questions like *"how does login work?"*, and every box links to the exact line of code. CodeGlass understands NestJS routes, guards, dependency injection, events and queues. It works on projects of any size, from a few files to monorepos with tens of thousands. It can explain the code using Claude, GitHub Copilot, Codex, Ollama or any other AI, or fully offline.
 
-[Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=littleboy.codeglass) · [Website](https://littleboy9.github.io/codeglass/) · works with TypeScript, JavaScript, React, Next.js, Express, NestJS and Node.js
+[Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=littleboy.codeglass) · [Website](https://littleboy9.github.io/codeglass/) · works with TypeScript, JavaScript, Python, Java, C#, Go, Rust, PHP and more
 
 ![CodeGlass codebase map of a NestJS app, with AI descriptions of each part](media/screenshots/map.png)
 
@@ -59,9 +59,28 @@ CodeGlass is built to stay out of your way on big repos:
 
 Path aliases from `tsconfig.json` and monorepo workspace packages (npm, yarn and pnpm workspaces) are resolved.
 
+## Languages
+
+The **codebase map** works for every language below without any setup: CodeGlass reads the imports itself (Python modules, Java/Kotlin packages, C# namespaces, Go modules, Rust `mod`/`use`, PHP PSR-4 namespaces, Ruby `require`, C/C++ `#include`). In Java, Kotlin, C# and PHP, where classes in the same package or namespace use each other without an import, it also links files by the types they mention.
+
+**Flows** (call graphs and step-by-step diagrams) use the language server of that language's VS Code extension, the same one behind Go to Definition. When an extension has no call hierarchy, CodeGlass follows Go to Definition instead.
+
+| Language | Map | Flows | Tested on |
+| --- | --- | --- | --- |
+| TypeScript / JavaScript | ✓ | ✓ built in | NestJS and Express samples, the VS Code repository |
+| Python | ✓ | ✓ with the Python extension (Pylance) | FastAPI full-stack template, Django (map) |
+| Java | ✓ | ✓ with the Extension Pack for Java | Spring PetClinic |
+| Rust | ✓ | ✓ with rust-analyzer | ripgrep |
+| PHP | ✓ | ✓ with Intelephense | Laravel framework |
+| C / C++ | ✓ | ✓ with clangd or C/C++ (cross-file flows need `compile_commands.json`) | Redis |
+| C# / .NET | ✓ | with C# Dev Kit and the .NET SDK: expected to work, not yet tested | eShop (map) |
+| Go | ✓ | with the Go extension: expected to work, not yet tested | Gin (map) |
+| Kotlin | ✓ | with a Kotlin language server: not yet tested | unit tests |
+| Ruby | ✓ | with Ruby LSP: expected to work, not yet tested | Sinatra (map) |
+
 ## Quick start
 
-1. Install CodeGlass and open a TypeScript or JavaScript project.
+1. Install CodeGlass and open a project in any supported language.
 2. Click the **CodeGlass icon** in the activity bar, or **CodeGlass** in the status bar.
 3. Choose **Show Codebase Map**, or **Explain a Feature Flow…** and type a question.
 4. The first time, pick which AI should explain the code, or choose **Offline**. You can change it later with **CodeGlass: Choose AI Provider…**.
@@ -81,7 +100,7 @@ Dashed boxes are library code. Dotted purple arrows are events and messages, dot
 
 ### How do I visualize the code flow of a function in VS Code?
 
-Install CodeGlass, right-click the function name in a TypeScript or JavaScript file, and choose **Show Flow From Here**. CodeGlass draws everything that function calls as a numbered, step-by-step diagram. Click any step to open that code.
+Install CodeGlass, right-click the function name in any supported file (TypeScript, JavaScript, Python, Java, Rust, PHP, C…) and choose **Show Flow From Here**. CodeGlass draws everything that function calls as a numbered, step-by-step diagram. Click any step to open that code.
 
 ### How do I see an overview or architecture diagram of a codebase in VS Code?
 
@@ -115,7 +134,7 @@ Yes. On the VS Code repository (about 17,000 files), the one-time import scan ta
 
 No. Nothing runs at startup; the first scan happens when you first open the map. The index takes a few MB of memory even for very large repos, and file changes are applied in batches. Flows use the TypeScript language server VS Code already runs.
 
-### How do I generate a call graph for a TypeScript or JavaScript project?
+### How do I generate a call graph in VS Code (TypeScript, Python, Java, Rust…)?
 
 Right-click a function and choose **Show Flow From Here**. CodeGlass follows every call from that function through your code (up to `codeglass.maxDepth` levels) and draws the call graph, with library calls shown as dashed boxes. To see which functions in one file call each other, open that file in the codebase map.
 
@@ -123,9 +142,9 @@ Right-click a function and choose **Show Flow From Here**. CodeGlass follows eve
 
 Open **CodeGlass: Show Codebase Map**. Each level is a dependency graph of the parts inside a folder: arrows show which folder or file imports which, and thicker arrows mean more imports. Click a part to see the dependency graph inside it. You can also right-click any folder in the Explorer and choose **Show in Codebase Map**.
 
-### Does CodeGlass work with React, Next.js, Express or Vue?
+### Does CodeGlass work with React, Next.js, Django, Spring, Laravel or Rails?
 
-CodeGlass works with any TypeScript or JavaScript code, including React and Next.js (`.tsx`/`.jsx`), Express, Fastify and plain Node.js. Flows follow function calls through VS Code's TypeScript language server. NestJS gets extra support for routes, guards, DI, events and queues. Vue and Svelte single-file components aren't analysed yet, but their `.ts`/`.js` files are.
+Yes: CodeGlass works with the code of any framework in the languages above, including React and Next.js (`.tsx`/`.jsx`), Express, Django, FastAPI, Spring, ASP.NET, Laravel and Rails. NestJS gets extra support for routes, guards, DI, events and queues. Vue and Svelte single-file components aren't analysed yet, but their `.ts`/`.js` files are.
 
 ### How is CodeGlass different from Madge or dependency-cruiser?
 
@@ -141,7 +160,7 @@ Yes. In Restricted Mode, CodeGlass ignores workspace settings that run a command
 
 ### Which languages does CodeGlass support?
 
-TypeScript and JavaScript, including `.tsx`, `.jsx`, `.mjs` and `.cjs`. It uses the TypeScript language server that ships with VS Code.
+TypeScript, JavaScript, Python, Java, Kotlin, C#, Go, Rust, PHP, Ruby, C and C++. The codebase map works for all of them with no setup. Flows use the language's VS Code extension (built in for TypeScript and JavaScript); they have been tested on real projects in Python, Java, Rust, PHP and C, and are expected to work but not yet tested for C#, Go, Kotlin and Ruby. See [Languages](#languages).
 
 ### How is CodeGlass different from VS Code's built-in Call Hierarchy?
 
@@ -196,6 +215,7 @@ CLI tools run in a temporary folder, not your project, with their tools disabled
 - Static analysis can't see calls that only happen at runtime, such as functions passed as callbacks (`app.post('/login', loginHandler)`) or emitters other than the NestJS ones above. In those cases, start from the handler itself with **Show Flow From Here**.
 - In NestJS, global guards and interceptors (`APP_GUARD`, `app.useGlobalGuards`), middleware, exception filters and `@Cron` jobs don't appear in route flows yet.
 - CLI providers take about 20–30 seconds per flow, because each call starts the CLI. APIs and VS Code chat models are faster.
+- Flows in other languages are as good as that language's VS Code extension. Some extensions search only types (Java, Rust), so "Explain a Feature" also looks at methods of matching types and at files named after your words. A language server must have loaded the project: Java needs its project import to finish, C# needs the .NET SDK, and clangd needs `compile_commands.json` for flows across files.
 - Flows use VS Code's TypeScript language server, so they are as fast as it is. The codebase map doesn't depend on it and stays fast at any size. On very large repos made of many separate `tsconfig` projects (VS Code's own repository has dozens), the first flow into a part of the code can take 20 seconds or more while the language server loads that project. CodeGlass never waits forever: after 45 seconds it shows what it found with a note. If the TypeScript server runs out of memory on a huge repo, raise `typescript.tsserver.maxTsServerMemory`.
 
 ## Roadmap

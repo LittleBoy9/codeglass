@@ -54,3 +54,20 @@ test('-ing words also match their base form', () => {
   assert.ok(t.words[0].includes('save'));
   assert.ok(t.words[0].includes('sav'));
 });
+
+test('name scoring prefers whole words over substrings', async () => {
+  const { nameQuality, identWords } = await import('../src/shared/keywords.ts');
+  assert.deepEqual(identWords('processCreationForm'), ['process', 'creation', 'form']);
+  assert.deepEqual(identWords('search_preprocessor'), ['search', 'preprocessor']);
+  assert.deepEqual(identWords('HTTPServer'), ['http', 'server']);
+  const q = (name: string, term: string, hay = '') => nameQuality(name, hay)(term);
+  assert.ok(q('search', 'search') > q('search_preprocessor', 'search'));
+  assert.ok(q('walk_files', 'file') > q('max_filesize', 'file') || q('walk_files', 'files') > q('max_filesize', 'files'));
+  assert.ok(q('loginHandler', 'login') > q('relogin', 'login'));
+});
+
+test('doubled consonants stem to the base word', async () => {
+  const { searchTerms } = await import('../src/shared/keywords.ts');
+  assert.ok(searchTerms('how is an order cancelled').words.flat().includes('cancel'));
+  assert.ok(searchTerms('what is running').words.flat().includes('run'));
+});

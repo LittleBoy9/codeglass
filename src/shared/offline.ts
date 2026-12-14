@@ -19,11 +19,17 @@ export function humanize(name: string): string {
 /**
  * Find the doc comment for a declaration starting at `startLine` (0-based).
  * Looks inside the declaration first (some ranges include JSDoc), then upwards,
- * skipping decorators such as NestJS `@Post('login')`.
+ * skipping decorators and attributes (`@Post('login')`, `#[derive(…)]`, `[HttpGet]`).
+ * Works for C-style comments (JS/TS, Java, C#, Go, Rust, PHP, C/C++), `#` comments
+ * (Python, Ruby) and Python docstrings.
  */
 export function extractDocComment(lines: string[], startLine: number): string | undefined {
   const own = lines[startLine]?.trim() ?? '';
   if (own.startsWith('/**') || own.startsWith('//')) return readCommentDown(lines, startLine);
+  if (/^(async\s+)?def\s|^class\s/.test(own)) {
+    const doc = pythonDocstring(lines, startLine);
+    if (doc) return doc;
+  }
 
   let i = startLine - 1;
   for (let skipped = 0; i >= 0 && skipped < 25; i--, skipped++) {
@@ -31,7 +37,9 @@ export function extractDocComment(lines: string[], startLine: number): string | 
     if (!t) return undefined;
     if (t.endsWith('*/')) return readCommentUp(lines, i);
     if (t.startsWith('//')) return readLineCommentsUp(lines, i);
+    if (isHashComment(t)) return readLineCommentsUp(lines, i, isHashComment);
     if (t.startsWith('@')) continue; // decorator, e.g. @Post('login') or @ApiOperation({
+    if (t.startsWith('#[') || t.startsWith('#![') || (t.startsWith('[') && t.endsWith(']'))) continue; // Rust / C# attribute
     // Hit the end of the previous statement/member: no doc comment for this one.
     if (t === '}' || t.endsWith(';') || t.endsWith('{') || t.endsWith('{}')) return undefined;
     // Anything else may be the inside of a multi-line decorator; keep walking up.
@@ -63,10 +71,46 @@ function readCommentUp(lines: string[], end: number): string | undefined {
   return cleanComment(out);
 }
 
-function readLineCommentsUp(lines: string[], end: number): string | undefined {
+const isLineComment = (t: string) => t.startsWith('//');
+/** `# comment` in Python/Ruby, but not `#include`, `#[attr]`, `#region` or a shebang. */
+const isHashComment = (t: string) => t.startsWith('#') && !/^#(\[|!|include|define|if|endif|else|pragma|region|endregion|import)/.test(t);
+
+function readLineCommentsUp(lines: string[], end: number, isComment = isLineComment): string | undefined {
   const out: string[] = [];
-  for (let i = end; i >= 0 && lines[i].trim().startsWith('//'); i--) out.unshift(lines[i]);
+  for (let i = end; i >= 0 && isComment(lines[i].trim()); i--) out.unshift(lines[i]);
   return cleanComment(out);
+}
+
+const DOCSTRING_OPEN = /^[rRbBuU]?("""|''')/;
+
+/** The docstring right after a Python `def`/`class` signature (which may span lines). */
+function pythonDocstring(lines: string[], startLine: number): string | undefined {
+  let i = startLine;
+  // End of the signature: the first line ending with ":" (ignoring a trailing comment).
+  while (i < lines.length && i < startLine + 20 && !/:\s*(#.*)?$/.test(lines[i])) i++;
+  i++;
+  while (i < lines.length && !lines[i].trim()) i++;
+  const first = lines[i]?.trim() ?? '';
+  const quote = DOCSTRING_OPEN.exec(first)?.[1];
+  if (!quote) return undefined;
+  const out: string[] = [];
+  for (let j = i; j < lines.length && j < i + 40; j++) {
+    const line = j === i ? first.replace(DOCSTRING_OPEN, '') : lines[j];
+    const end = line.indexOf(quote);
+    if (end >= 0) {
+      out.push(line.slice(0, end));
+      break;
+    }
+    out.push(line);
+  }
+  // Keep the summary: stop at the first blank line or a section like "Args:" / ":param".
+  const summary: string[] = [];
+  for (const l of out) {
+    const t = l.trim();
+    if ((!t && summary.length) || /^(Args|Arguments|Returns|Raises|Yields|Parameters|Examples?)\s*:|^:param|^-{3,}/.test(t)) break;
+    if (t) summary.push(t);
+  }
+  return cleanComment(summary);
 }
 
 function cleanComment(raw: string[]): string | undefined {
@@ -77,10 +121,14 @@ function cleanComment(raw: string[]): string | undefined {
         .replace(/^\/\*\*?/, '')
         .replace(/\*\/$/, '')
         .replace(/^\/\/+/, '')
+        .replace(/^#+/, '')
         .replace(/^\*/, '')
         .trim(),
     )
-    .join('\n');
+    .join('\n')
+    // C# XML doc tags: keep the text of <summary>, drop the tags and the <param>/<returns> sections.
+    .replace(/<\/?(summary|remarks|para|c|code|see|seealso|inheritdoc)\b[^>]*>/g, ' ')
+    .replace(/<(param|returns|exception|typeparam)\b[\s\S]*$/, '');
   // Keep the description, drop @param / @returns / eslint directives.
   const description = text.split(/\n\s*@\w+/)[0];
   const cleaned = description

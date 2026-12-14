@@ -87,3 +87,16 @@ test('offlineNarration does not number declarations without a body', () => {
   assert.equal(g.nodes.find((n) => n.id === 'json')!.step, undefined);
   assert.equal(g.nodes.find((n) => n.id === 'save')!.step, 2);
 });
+
+test('extractDocComment reads Python docstrings and # comments, C# XML docs, Rust/C# attributes', () => {
+  const py = ['import x', '', '# Fallback comment', 'def login(', '    email: str,', '    password: str,', ') -> User:  # returns the user', '    """Check credentials and return the user.', '', '    Args:', '        email: the email', '    """', '    pass'];
+  assert.equal(extractDocComment(py, 3), 'Check credentials and return the user.');
+  assert.equal(extractDocComment(['# Hash a password with a salt.', '# Uses bcrypt.', 'def hash_pw(p):', '    return p'], 2), 'Hash a password with a salt. Uses bcrypt.');
+  assert.equal(extractDocComment(['def x():', "    '''One-liner doc.'''", '    pass'], 0), 'One-liner doc.');
+  const cs = ['/// <summary>', '/// Places an <see cref="Order"/> for the buyer.', '/// </summary>', '/// <param name="cmd">The command</param>', '[HttpPost]', 'public async Task Place(Cmd cmd) {'];
+  assert.equal(extractDocComment(cs, 5), 'Places an for the buyer.');
+  const rs = ['/// Opens the database pool.', '#[instrument]', '#[inline]', 'pub fn open() {'];
+  assert.equal(extractDocComment(rs, 3), 'Opens the database pool.');
+  assert.equal(extractDocComment(['#include "x.h"', 'int main() {'], 1), undefined);
+  assert.equal(extractDocComment(['# Ruby: build the cart', 'def build_cart', 'end'], 1), 'Ruby: build the cart');
+});

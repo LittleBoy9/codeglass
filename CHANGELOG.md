@@ -2,6 +2,19 @@
 
 All notable changes to CodeGlass are listed here.
 
+## 0.6.0 (2026-12-14)
+
+Beyond JavaScript: Python, Java, C#, Go, Rust, PHP, Ruby, C/C++ and Kotlin.
+
+- **Codebase map for 12 languages.** The import scan now reads Python imports, Java/Kotlin packages, C# `using` namespaces, Go modules (`go.mod`), Rust `mod`/`use` paths and workspace crates (`Cargo.toml`), PHP PSR-4 namespaces (`composer.json`) and `require`, Ruby `require`/`require_relative`, and C/C++ `#include`. In Java, Kotlin, C# and PHP, files are also linked by the types they mention, since same-package classes need no import. Tested on Django, Spring PetClinic, eShop, Gin, ripgrep, Laravel, Sinatra and Redis: every map level builds in 1–6 ms.
+- **Flows in any language with a VS Code language extension.** Tested with Pylance (Python), the Java extension, rust-analyzer, Intelephense (PHP) and clangd (C). When an extension has no call hierarchy (Intelephense) or gives no outgoing calls, CodeGlass follows Go to Definition from each call in the function body instead.
+- **Better "Explain a Feature" everywhere.** When a language server's search returns only types (Java, Rust), CodeGlass looks at their methods, including Rust `impl` blocks, and at files named after your words. Names are scored by whole words (`processCreationForm` matches "creation"). Test files, test modules and `#[test]` / `@Test` / `[Fact]` functions are skipped. "Cancelled" also matches "cancel".
+- **Cleaner boxes:** Java/C# signatures (`processCreationForm(Owner, …) : String`) show as plain names; the file view finds methods inside namespaces, modules and Rust `impl` blocks.
+- **Offline explanations** read Python docstrings, `#` comments and C# `///` XML docs, and skip Rust/C# attributes.
+- **Library code** in virtualenvs, `site-packages`, `vendor/` and `target/` is shown as library boxes and left out of the map.
+- The right-click menus and automatic start now cover all these languages.
+- New landing page.
+
 ## 0.5.0 (2026-12-13)
 
 Built for big repos, and smarter feature search.

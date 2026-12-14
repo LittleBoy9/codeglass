@@ -29,7 +29,8 @@ src/
     flow.ts             feature flows: entry point → call graph → explanation; prompts
     explore.ts          codebase map navigation: levels, file/function views, AI descriptions
     overview.ts         one level of the codebase map (plain Node)
-    indexer.ts          import scan, excludes, tsconfig alias / monorepo resolution (plain Node)
+    indexer.ts          import scan, excludes, resolution (tsconfig aliases, monorepos, other languages) (plain Node)
+    langs.ts            per-language import scanners, manifests, name/test/library rules (plain Node)
     codebaseIndex.ts    the index inside VS Code, kept current, with NestJS lookups
     nest.ts             NestJS decorators: routes, guards, handlers, strategies (plain Node)
     nestFlow.ts         request pipelines, interface → implementation, event/queue links
