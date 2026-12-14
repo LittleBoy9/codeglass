@@ -48,6 +48,12 @@ Unit tests don't cover the language-server parts. For those, run the extension i
 - VS Code 1.95 reports workspace symbol names with a `()` suffix (`loginHandler()`); `symbolName()` strips it.
 - To check the webview visually, load `dist/webview.js` + `media/webview.css` in an HTML page that stubs `acquireVsCodeApi()` and posts a `graph` message, then screenshot with headless Chrome (`--headless=new --screenshot`). README screenshots in `media/screenshots/` are made this way from real graphs of `sample-nest/`.
 
+## Ask about this view
+
+- The webview's Ask box posts `{type:'ask'}`; `FlowPanel.onAsk` → `askAboutView` (extension.ts) → `host/ask.ts` builds the prompt from the graph on screen (`FlowPanel.graph`): boxes by alias, arrows, and line-numbered code (the file + files it calls for a file view, function bodies for a flow).
+- The reply goes through `shared/answer.ts → parseAnswer`: only `[nN]` aliases in the view and `path:line` / `path` that exist (line within the file) become links; everything else is text. The webview renders parts with `textContent` only. Keep both rules.
+- Answers aren't stored as the panel's replay message (`post` skips `answer`), so a webview reload restores the view, not the conversation.
+
 ## AI agents (MCP)
 
 - `agentServer.ts` runs `mcpServer.ts` (hand-written Streamable HTTP, JSON responses only, no SDK dependency) on 127.0.0.1 with a per-workspace port (`portFor`) and token (workspaceState). Off until **Connect an AI Agent** is used once, then restored on activation. Keep it that way: no listening socket for users who never asked.

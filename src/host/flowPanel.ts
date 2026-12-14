@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
-import type { HostToWebview, WebviewToHost } from '../shared/types';
+import type { FlowGraph, HostToWebview, WebviewToHost } from '../shared/types';
 import { fromLoc } from './callGraph';
 
 /**
@@ -11,8 +11,12 @@ export class FlowPanel {
   private static current: FlowPanel | undefined;
   /** Set by the extension: open a deeper level of the codebase map. */
   static onDrill: ((target: string) => void) | undefined;
+  /** Set by the extension: answer a question about the graph being shown. */
+  static onAsk: ((question: Extract<WebviewToHost, { type: 'ask' }>, graph: FlowGraph, panel: FlowPanel) => void) | undefined;
 
   private last: HostToWebview | undefined;
+  /** The graph on screen, which questions are about. */
+  graph: FlowGraph | undefined;
   private codeColumn: vscode.ViewColumn = vscode.ViewColumn.One;
   private readonly disposables: vscode.Disposable[] = [];
 
@@ -48,8 +52,12 @@ export class FlowPanel {
   }
 
   post(message: HostToWebview): void {
-    this.last = message;
-    if (message.type === 'graph') this.panel.title = `CodeGlass: ${message.graph.title}`;
+    // Answers aren't replayed after a reload: only the view itself is.
+    if (message.type !== 'answer') this.last = message;
+    if (message.type === 'graph') {
+      this.graph = message.graph;
+      this.panel.title = `CodeGlass: ${message.graph.title}`;
+    }
     void this.panel.webview.postMessage(message);
   }
 
@@ -58,6 +66,11 @@ export class FlowPanel {
       if (this.last) void this.panel.webview.postMessage(this.last);
     } else if (m.type === 'drill') {
       FlowPanel.onDrill?.(m.target);
+    } else if (m.type === 'ask') {
+      if (this.graph && typeof m.question === 'string' && m.question.trim()) FlowPanel.onAsk?.(m, this.graph, this);
+    } else if (m.type === 'command') {
+      // Only commands the webview is allowed to trigger.
+      if (m.command === 'codeglass.chooseProvider') await vscode.commands.executeCommand(m.command);
     } else if (m.type === 'reveal') {
       const { uri, range } = fromLoc(m.loc);
       // Folders (codebase map) open in the Explorer, not the editor.

@@ -2,7 +2,7 @@
   "name": "codeglass",
   "displayName": "CodeGlass: Codebase Map, Call Graph & Code Flow Diagrams",
   "description": "See how any codebase works: an interactive codebase map, call graphs and step-by-step code flow diagrams, every box linked to code. TypeScript, JavaScript, Python, Java, C#, Go, Rust, PHP and more. NestJS-aware. Works with Claude, Copilot, Ollama or offline.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "littleboy",
   "license": "MIT",
   "preview": true,

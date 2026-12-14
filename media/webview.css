@@ -228,3 +228,39 @@ aside h2 {
   display: block; width: fit-content; margin: 3px 0 2px 28px; padding: 0 6px; border-radius: 8px;
   font-size: 0.8em; border: 1px solid var(--border); color: var(--muted);
 }
+
+/* Ask about this view */
+.ask-area { margin-top: 10px; max-width: 900px; }
+.answers { max-height: 38vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.answers:empty { display: none; }
+.answers:not(:empty) { margin-bottom: 8px; }
+.qa { border-left: 2px solid var(--accent); padding: 2px 0 2px 10px; }
+.qa .q { font-weight: 600; margin-bottom: 4px; }
+.qa .a { white-space: pre-wrap; line-height: 1.5; }
+.qa .a.pending { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.qa .a.error { color: var(--warn); }
+.qa .by { color: var(--muted); font-size: 0.85em; margin-top: 4px; }
+.qa code, .qa .ref.code {
+  font-family: var(--vscode-editor-font-family); font-size: 0.92em;
+  background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.15)); padding: 0 4px; border-radius: 3px;
+}
+.qa .ref {
+  border: none; background: none; padding: 0; font: inherit; cursor: pointer;
+  color: var(--vscode-textLink-foreground); text-decoration: underline; text-underline-offset: 2px;
+}
+.qa .ref.code { text-decoration: none; }
+.qa .ref:hover { color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground)); }
+.qa .action, form.ask button {
+  border: none; border-radius: 3px; padding: 4px 12px; cursor: pointer; font: inherit;
+  background: var(--vscode-button-background); color: var(--vscode-button-foreground);
+}
+.qa .action:hover, form.ask button:hover { background: var(--vscode-button-hoverBackground); }
+form.ask { display: flex; gap: 6px; }
+.ask-input {
+  flex: 1; min-width: 0; padding: 5px 8px; font: inherit; border-radius: 3px;
+  background: var(--vscode-input-background); color: var(--vscode-input-foreground);
+  border: 1px solid var(--vscode-input-border, var(--border));
+}
+.ask-input:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
+.ask-input::placeholder { color: var(--vscode-input-placeholderForeground, var(--muted)); }
+.spinner.small { width: 12px; height: 12px; border-width: 2px; }

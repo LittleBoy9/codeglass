@@ -79,12 +79,36 @@ export interface FlowGraph {
   pending?: string;
 }
 
+/** One piece of an AI answer about a view (built and validated by the host: see shared/answer.ts). */
+export interface AnswerPart {
+  text: string;
+  code?: boolean;
+  loc?: Loc;
+  node?: string;
+}
+
+/** An answer to a question asked in the panel's "Ask about this view" box. */
+export interface Answer {
+  /** Matches the id the webview sent with its question. */
+  id: number;
+  status: 'done' | 'error';
+  parts: AnswerPart[];
+  /** Who answered, e.g. "Claude Code CLI". */
+  by?: string;
+  /** Offer this command as a button, e.g. to choose an AI provider. */
+  action?: { label: string; command: 'codeglass.chooseProvider' };
+}
+
 export type HostToWebview =
   | { type: 'loading'; message: string }
   | { type: 'graph'; graph: FlowGraph }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string }
+  | { type: 'answer'; answer: Answer };
 
 export type WebviewToHost =
   | { type: 'ready' }
   | { type: 'reveal'; loc: Loc }
-  | { type: 'drill'; target: string };
+  | { type: 'drill'; target: string }
+  /** A question about the graph currently shown; `history` holds earlier Q&A about the same view. */
+  | { type: 'ask'; id: number; question: string; history: { question: string; answer: string }[] }
+  | { type: 'command'; command: 'codeglass.chooseProvider' };

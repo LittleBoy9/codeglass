@@ -34,6 +34,12 @@ Ask a question in plain English ("How does authentication work?") or right-click
 
 ![A NestJS registration flow: interceptor, validation pipe, controller, service, event listener and queue worker, explained by Claude](media/screenshots/register.png)
 
+### Ask about what you're looking at
+
+Every view has an **Ask** box. Looking at a file, a flow or a folder, type a question like *"Where does the Sign Up link go?"* or *"What happens if the password is wrong?"*. Your AI provider answers using that view's code, and every function and `file:line` in the answer is a link to the real code: CodeGlass checks each one against your files before it becomes clickable. Follow-up questions keep the conversation going while you stay on the same view.
+
+![The Ask box in CodeGlass: a question about auth.controller.ts answered with links to the code](media/screenshots/ask.png)
+
 ### NestJS-aware
 
 - **HTTP routes are entry points.** `@Controller` and `@Get`/`@Post`/…, with the `setGlobalPrefix` prefix, become routes like `POST /api/auth/login`. Paths written as constants, such as `@Controller(RouteKey.Users)`, are resolved too. The map has an **API routes** level: controllers → routes → each route's flow.
@@ -203,6 +209,10 @@ TypeScript, JavaScript, Python, Java, Kotlin, C#, Go, Rust, PHP, Ruby, C and C++
 ### How is CodeGlass different from VS Code's built-in Call Hierarchy?
 
 Call Hierarchy shows one function's callers or callees as a tree. CodeGlass turns a whole feature into a numbered flow diagram with explanations, and adds what Call Hierarchy can't see: NestJS guards and pipelines, events, queues and interface implementations. It also maps the whole codebase, not just one function.
+
+### Can I ask questions about the code I'm looking at?
+
+Yes. Every CodeGlass view (a file, a flow or a folder in the map) has an **Ask** box. Your chosen AI provider answers with that view's code as context, and the functions and `file:line` references in the answer are links to the real code. It needs an AI provider; in Offline mode the box offers to pick one.
 
 ### How do I give Claude Code, Cursor or Codex a map of my codebase?
 

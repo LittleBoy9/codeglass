@@ -8,6 +8,7 @@ import { FlowHistory, revealLoc } from './host/history';
 import { languageServerTimeouts, SLOW_SERVER_NOTE } from './host/languageServer';
 import { chooseProvider, providerLabel, resolveLlm, setApiKey } from './host/llm';
 import { AgentServer } from './host/agentServer';
+import { answerAboutView } from './host/ask';
 import { AGENT_INSTRUCTIONS, agentTools } from './host/agentTools';
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -20,6 +21,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const navigator = new Navigator(index);
   const showMap = (target: string) => openMap(context, navigator, target);
   FlowPanel.onDrill = showMap;
+  FlowPanel.onAsk = (m, graph, panel) => void askAboutView(context, m.id, m.question, m.history, graph, panel);
 
   // MCP server for AI agents (Claude Code, Cursor, Codex…). Its own Navigator, so an agent's
   // request never cancels what the user is looking at.
@@ -199,6 +201,33 @@ async function run(
       }
     },
   );
+}
+
+/** "Ask about this view": the chosen AI answers with the view's boxes, arrows and code as context. */
+async function askAboutView(
+  context: vscode.ExtensionContext,
+  id: number,
+  question: string,
+  history: { question: string; answer: string }[],
+  graph: FlowGraph,
+  panel: FlowPanel,
+): Promise<void> {
+  const fail = (text: string, chooseProvider = false) =>
+    panel.post({ type: 'answer', answer: { id, status: 'error', parts: [{ text }], action: chooseProvider ? { label: 'Choose AI provider', command: 'codeglass.chooseProvider' } : undefined } });
+  const resolved = await resolveLlm(context);
+  if (resolved.cancelled) return fail('No AI provider chosen, so there is no one to ask yet.', true);
+  if (!resolved.llm) {
+    return fail(resolved.note ?? 'Answering questions needs an AI provider, and CodeGlass is in Offline mode. Choose Claude Code, Copilot, Ollama or another provider.', true);
+  }
+  const cts = new vscode.CancellationTokenSource();
+  try {
+    const parts = await answerAboutView(question.trim().slice(0, 2000), Array.isArray(history) ? history.slice(-3) : [], graph, resolved.llm, cts.token);
+    panel.post({ type: 'answer', answer: { id, status: 'done', parts, by: resolved.llm.label } });
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
+  } finally {
+    cts.dispose();
+  }
 }
 
 /** Open one level of the codebase map: structure right away, AI descriptions when they arrive. */

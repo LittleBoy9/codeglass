@@ -39,7 +39,7 @@
   "applicationCategory": "DeveloperApplication",
   "applicationSubCategory": "Code visualization",
   "operatingSystem": "Windows, macOS, Linux",
-  "softwareVersion": "0.7.0",
+  "softwareVersion": "0.8.0",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -529,7 +529,7 @@ footer { margin-top: 110px; border-top: 1px solid var(--rule-2); }
         <rect x="10.6" y="7.6" width="5.8" height="3.8" rx=".6"/><rect x="6.6" y="15.4" width="5.2" height="3.6" rx=".6"/><rect x="15.2" y="15.4" width="5.2" height="3.6" rx=".6"/>
         <path d="M13.5 11.4v2M9.2 15.4v-.9h8.6v.9"/>
       </svg>
-      <b>CodeGlass</b><small>Field manual · rev 0.7.0</small>
+      <b>CodeGlass</b><small>Field manual · rev 0.8.0</small>
     </a>
     <nav class="toc-top" aria-label="Chapters">
       <a href="#map">§01 Map</a><a href="#flows">§02 Flows</a><a href="#languages">§03 Languages</a><a href="#ai">§04 AI</a><a href="#agents">§05 Agents</a><a href="#scale">§06 Scale</a><a href="#notes">§07 Notes</a>
@@ -639,6 +639,7 @@ footer { margin-top: 110px; border-top: 1px solid var(--rule-2); }
           <div class="prose">
             <p>Type a question like <strong>"How does login work?"</strong>, or right-click any function and choose <strong>Show Flow From Here</strong>.</p>
             <p>You get the call graph as numbered steps in the order they run, each explained in a sentence. Step through with ← and →. Every box opens its function; every arrow opens the line where the call happens.</p>
+            <p>Still curious? Every view has an <strong>Ask</strong> box: "Where does the Sign Up link go?", "What if the password is wrong?" Your AI answers from the code on screen, and every function and <code>file:line</code> it mentions is a checked link to the real code.</p>
           </div>
           <ol class="proc">
             <li><span><b>Find where it starts</b>Your question becomes search terms. CodeGlass searches symbols and HTTP routes and prefers where requests come in.</span></li>
@@ -825,12 +826,13 @@ Flow: POST /api/auth/login  (17 functions)
           <article><h3><span>Q.01</span>How do I visualize the code flow of a function in VS Code?</h3><p>Right-click a function name in any supported language and choose <b>Show Flow From Here</b>. CodeGlass draws everything that function calls as numbered steps. Click any step to open that code.</p></article>
           <article><h3><span>Q.02</span>Which languages does CodeGlass support?</h3><p>The map works for TypeScript, JavaScript, Python, Java, Kotlin, C#, Go, Rust, PHP, Ruby, C and C++. Flows use the language server of that language's VS Code extension: built in for TypeScript and JavaScript, and with the usual extension for the rest, such as Pylance, the Extension Pack for Java, C# Dev Kit, Go, rust-analyzer, Intelephense, Ruby LSP, or C/C++ and clangd. Without call hierarchy, CodeGlass follows Go to Definition. Tested on real projects: TS/JS, Python, Java, Rust, PHP, C. Expected to work, not yet tested: C#, Go, Kotlin, Ruby.</p></article>
           <article><h3><span>Q.03</span>Can Claude Code, Cursor or Codex use CodeGlass?</h3><p>Yes. Run <b>CodeGlass: Connect an AI Agent (MCP)…</b> and choose <b>Add to Claude Code</b>, or copy the MCP config for another agent. The agent can then ask where a feature starts, what runs step by step, how folders depend on each other and what imports a file, and gets compact answers with file:line. In a test on a 1,400-file app, Claude Code cost 22% less across four questions.</p></article>
-          <article><h3><span>Q.04</span>How do I get an architecture or dependency diagram?</h3><p>Run <b>CodeGlass: Show Codebase Map</b>. Each level is a dependency graph of the parts inside a folder, with thicker arrows for more imports. Click a part to see inside it.</p></article>
-          <article><h3><span>Q.05</span>Does it work without AI?</h3><p>Yes. Offline mode follows calls with the language server, numbers the steps in execution order, and takes descriptions from your doc comments and READMEs. Nothing leaves your machine.</p></article>
-          <article><h3><span>Q.06</span>Will it slow down VS Code on a big repo?</h3><p>No. Nothing runs at startup. The first scan takes about 2 seconds for the 17,000-file VS Code repository and uses a few MB of memory. File changes are applied in batches, and flows have a time limit.</p></article>
-          <article><h3><span>Q.07</span>How is this different from Madge or dependency-cruiser?</h3><p>Those are command-line tools that output a module graph as an image or report. CodeGlass is interactive and lives in your editor: from a map of the whole codebase down to single functions and their step-by-step call flows, with every box opening the code.</p></article>
-          <article><h3><span>Q.08</span>Does CodeGlass send my code anywhere?</h3><p>Only to the AI provider you choose, and only the functions in the flow you asked about. With Offline or Ollama, nothing leaves your computer.</p></article>
-          <article><h3><span>Q.09</span>Is it free?</h3><p>Yes, free and open source under the MIT license. If you use a paid AI API, that provider's normal pricing applies.</p></article>
+          <article><h3><span>Q.04</span>Can I ask questions about the code I'm looking at?</h3><p>Yes. Every view (a file, a flow or a folder) has an <b>Ask</b> box. Your chosen AI answers with that view's code as context, and the functions and file:line references in the answer are links to the real code, each checked before it becomes clickable.</p></article>
+          <article><h3><span>Q.05</span>How do I get an architecture or dependency diagram?</h3><p>Run <b>CodeGlass: Show Codebase Map</b>. Each level is a dependency graph of the parts inside a folder, with thicker arrows for more imports. Click a part to see inside it.</p></article>
+          <article><h3><span>Q.06</span>Does it work without AI?</h3><p>Yes. Offline mode follows calls with the language server, numbers the steps in execution order, and takes descriptions from your doc comments and READMEs. Nothing leaves your machine.</p></article>
+          <article><h3><span>Q.07</span>Will it slow down VS Code on a big repo?</h3><p>No. Nothing runs at startup. The first scan takes about 2 seconds for the 17,000-file VS Code repository and uses a few MB of memory. File changes are applied in batches, and flows have a time limit.</p></article>
+          <article><h3><span>Q.08</span>How is this different from Madge or dependency-cruiser?</h3><p>Those are command-line tools that output a module graph as an image or report. CodeGlass is interactive and lives in your editor: from a map of the whole codebase down to single functions and their step-by-step call flows, with every box opening the code.</p></article>
+          <article><h3><span>Q.09</span>Does CodeGlass send my code anywhere?</h3><p>Only to the AI provider you choose, and only the functions in the flow you asked about. With Offline or Ollama, nothing leaves your computer.</p></article>
+          <article><h3><span>Q.10</span>Is it free?</h3><p>Yes, free and open source under the MIT license. If you use a paid AI API, that provider's normal pricing applies.</p></article>
         </div>
       </div>
     </section>

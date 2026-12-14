@@ -1,6 +1,6 @@
 // Webview UI: vanilla TS + SVG, no framework. All user/model text goes through textContent.
 import { edgeKey, layoutGraph, type Layout } from '../shared/graph';
-import type { FlowEdge, FlowGraph, FlowNode, HostToWebview, Loc, WebviewToHost } from '../shared/types';
+import type { Answer, AnswerPart, FlowEdge, FlowGraph, FlowNode, HostToWebview, Loc, WebviewToHost } from '../shared/types';
 
 declare function acquireVsCodeApi(): { postMessage(message: WebviewToHost): void };
 const vscode = acquireVsCodeApi();
@@ -66,6 +66,7 @@ window.addEventListener('message', (e: MessageEvent<HostToWebview>) => {
   if (m.type === 'loading') renderStatus(m.message, 'loading');
   else if (m.type === 'error') renderStatus(m.message, 'error');
   else if (m.type === 'graph') renderGraph(m.graph);
+  else if (m.type === 'answer') showAnswer(m.answer);
 });
 
 renderStatus('Open the codebase map, explain a feature, or right-click a function → "Show Flow From Here". (CodeGlass icon in the activity bar.)', 'empty');
@@ -148,6 +149,12 @@ function renderGraph(g: FlowGraph) {
       crumbs!.append(el);
     });
   }
+  // Questions belong to one view: keep them while it's re-rendered (AI descriptions arriving), drop them on a new one.
+  const key = g.viewId ?? `${g.title}|${g.nodes.length}`;
+  if (key !== askKey) {
+    asks = [];
+    askKey = key;
+  }
   const header = h(
     'header',
     {},
@@ -155,6 +162,7 @@ function renderGraph(g: FlowGraph) {
     h('div', { class: 'heading' }, h('h1', { text: g.title }), tools),
     g.summary ? h('p', { class: 'summary', text: g.summary }) : null,
     badges,
+    renderAsk(isMap(g) ? 'e.g. What is this part responsible for? Where does the sign-up link go?' : 'e.g. What happens if the password is wrong? Where is the token stored?'),
   );
 
   // Canvas
@@ -191,6 +199,92 @@ function renderGraph(g: FlowGraph) {
   app.replaceChildren(header, h('main', {}, canvasWrap, renderSidebar(g, byId)));
   if (keepView) applyView();
   else requestAnimationFrame(() => fit());
+}
+
+// ---------------------------------------------------------------------------
+// "Ask about this view": the host answers with the view's own code as context.
+// Answers arrive as parts the host already checked (links only to real boxes/files).
+
+interface AskEntry {
+  id: number;
+  question: string;
+  answer?: Answer;
+}
+let asks: AskEntry[] = [];
+let askKey: string | undefined;
+let nextAskId = 1;
+let answerList: HTMLElement | undefined;
+
+function renderAsk(placeholder: string): HTMLElement {
+  answerList = h('div', { class: 'answers' });
+  for (const e of asks) answerList.append(renderAskEntry(e));
+  const input = h('input', { class: 'ask-input' });
+  input.type = 'text';
+  input.placeholder = `Ask about this view… ${placeholder}`;
+  input.setAttribute('aria-label', 'Ask a question about this view');
+  input.maxLength = 2000;
+  const button = h('button', { text: 'Ask', title: 'Ask the AI about what this view shows (Enter)' });
+  button.type = 'submit';
+  const form = h('form', { class: 'ask' }, input, button);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const question = input.value.trim();
+    if (!question) return;
+    const history = asks
+      .filter((a) => a.answer?.status === 'done')
+      .slice(-3)
+      .map((a) => ({ question: a.question, answer: a.answer!.parts.map((p) => p.text).join('') }));
+    const entry: AskEntry = { id: nextAskId++, question };
+    asks.push(entry);
+    input.value = '';
+    answerList!.append(renderAskEntry(entry));
+    answerList!.scrollTop = answerList!.scrollHeight;
+    vscode.postMessage({ type: 'ask', id: entry.id, question, history });
+  });
+  return h('section', { class: 'ask-area' }, answerList, form);
+}
+
+function renderAskEntry(e: AskEntry): HTMLElement {
+  const el = h('div', { class: 'qa' });
+  el.dataset.id = String(e.id);
+  el.append(h('div', { class: 'q', text: e.question }));
+  if (!e.answer) {
+    el.append(h('div', { class: 'a pending' }, h('span', { class: 'spinner small' }), h('span', { text: 'Thinking…' })));
+    return el;
+  }
+  const a = h('div', { class: e.answer.status === 'error' ? 'a error' : 'a' });
+  for (const p of e.answer.parts) a.append(renderPart(p));
+  if (e.answer.action) {
+    const command = e.answer.action.command;
+    const b = h('button', { class: 'action', text: e.answer.action.label });
+    b.addEventListener('click', () => vscode.postMessage({ type: 'command', command }));
+    a.append(document.createTextNode(' '), b);
+  }
+  el.append(a);
+  if (e.answer.by) el.append(h('div', { class: 'by', text: `Answered by ${e.answer.by} · links open the code` }));
+  return el;
+}
+
+function renderPart(p: AnswerPart): Node {
+  if (p.loc) {
+    const loc = p.loc;
+    const b = h('button', { class: p.code ? 'ref code' : 'ref', text: p.text, title: p.node ? 'Show in the graph and open the code' : 'Open the code' });
+    b.addEventListener('click', () => {
+      if (p.node && nodeEls.has(p.node)) select(p.node, { center: true });
+      reveal(loc);
+    });
+    return b;
+  }
+  if (p.code) return h('code', { text: p.text });
+  return document.createTextNode(p.text);
+}
+
+function showAnswer(answer: Answer) {
+  const entry = asks.find((a) => a.id === answer.id);
+  if (!entry) return; // asked about a view that's gone
+  entry.answer = answer;
+  const old = answerList?.querySelector(`.qa[data-id="${answer.id}"]`);
+  if (old) old.replaceWith(renderAskEntry(entry));
 }
 
 function drawNode(n: FlowNode, lay: Layout): SVGGElement {

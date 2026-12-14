@@ -2,6 +2,14 @@
 
 All notable changes to CodeGlass are listed here.
 
+## 0.8.0 (2026-12-14)
+
+Ask about what you're looking at.
+
+- **Ask box in every view.** Type a question about the file, flow or folder on screen ("Where does the Sign Up link go?", "What happens if the password is wrong?"). Your AI provider answers with that view's code as context: the whole file and the start of the files it calls, the code of each function in a flow, or the parts of a folder.
+- **Every link is real.** The answer refers to boxes and `file:line`; CodeGlass checks each one against the graph and your files (the file must exist and the line must be in it) before it becomes a link. Anything else stays plain text. Clicking a box reference also highlights it in the graph.
+- Follow-up questions use the last few answers about the same view. In Offline mode the box offers to choose an AI provider.
+
 ## 0.7.0 (2026-12-14)
 
 A codebase graph for AI agents.
